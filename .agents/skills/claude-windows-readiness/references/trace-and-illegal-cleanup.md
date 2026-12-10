@@ -51,9 +51,11 @@ $P = 'ipinfo\.io|ip\.sb|ifconfig\.(me|co)|icanhazip|ipify|ip-api\.com|ipapi\.co|
 Select-String -LiteralPath $H -Pattern $P | Select-Object LineNumber, Line
 ```
 
-### 4. 其他可能存了查 IP 输出的位置
+### 4. 其他易漏痕迹与换号前必查
 - **iTerm2 自动会话日志**（只读查 `defaults read com.googlecode.iterm2 | grep -i -E 'AutoLog|LogDirectory'`）、**tmux-resurrect** 窗格缓存。
+- **CLI 与浏览器隐蔽残留**：换号彻底清理时别漏掉 `~/.config/claude-code`，以及浏览器对应 Profile 下 `claude.ai`、`anthropic.com`、**`stripe.com`（Stripe Link）** 的 `LocalStorage`、`IndexedDB` 与 `Service Worker`。
 - **Claude 对话记录**：`~/.claude/projects` 与 `~/.claude/history.jsonl` 可能含历史查 IP 输出；清理时单独问一句用户是否一起隔离（告知会导致旧会话不可续接，可还原）。
+- **已封过号的旧出口 IP 必须同步更换**：实测表明只清本机数据却继续沿用曾被封号的出口 IP，新号大概率立刻弹 KYC 或再次连坐。
 
 **严禁触碰**：系统级日志（macOS 统一日志、Windows 事件查看器、Linux journald）、代理配置与订阅、整份 Shell 历史。
 
