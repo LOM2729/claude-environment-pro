@@ -75,3 +75,24 @@ UDP Send 成功只证明本机提交，超时也不单独证明阻断。TCP 和 
 - 如果用户使用其他 VPN 或代理客户端，以其当前官方文档和 UI 为准，不能把 Mihomo 配置套用到所有产品。多个代理、VPN、DNS 工具同时运行时，先只读查冲突，别直接卸载或禁用。
 - 主动模拟节点、隧道或程序故障可能让远程协助失联。先准备本机可执行的恢复路径，再取得针对该场景的确认；没有实测就写“未实测”。
 - 网络变更后读回生效配置，复核 VPN/路由、DNS、实际客户端出口、Claude 连通性及用户依赖的本地站点；沿用已同意的检测范围。故障演练结束恢复原网络并核实这些结果，不能把测试命令退出或 VPN 图标出现当作恢复完成。
+
+## 高频隐形冲突、WSL2 镜像网络与无 TUN 兜底
+
+- **Windows 11 + WSL2 镜像网络（`.wslconfig`）**：在 WSL2 里跑 Claude Code 时，传统 NAT 模式常出现连不上宿主机 `127.0.0.1` 代理或漏出本地 IPv6。满足 Windows 11 22H2+ 条件时，可与用户确认在 `C:\Users\<用户名>\.wslconfig` 配置以下内容并重启 WSL（`wsl --shutdown`），再在 WSL 内实测 IPv4／IPv6 出口一致：
+  ```ini
+  [wsl2]
+  networkingMode=mirrored
+  autoProxy=true
+  ```
+- **排查后台“抢网卡／插证书”软件**：游戏加速器（UU／雷神）、公司 VPN（EasyConnect／AnyConnect／Tailscale）以及杀毒软件的 HTTPS 扫描（火绒／360／卡巴斯基），常在后台接管虚拟网卡或拦截 TLS 证书，导致代理未真正生效或报 TLS 错；先只读查清再由用户决定处理方式。
+- **公司电脑开不了 TUN 时的 Claude Code 代理兜底**：若受公司权限限制无法开启 TUN，可在 `%USERPROFILE%\.claude\settings.json`（WSL 内为 `~/.claude/settings.json`）的 `"env"` 中指定本地代理端口并放行回环（防 OAuth `localhost` 回调失败），按需开启 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` 减少无关后台遥测（实际端口以本机代理为准）：
+  ```json
+  {
+    "env": {
+      "HTTP_PROXY": "http://127.0.0.1:7890",
+      "HTTPS_PROXY": "http://127.0.0.1:7890",
+      "NO_PROXY": "127.0.0.1,localhost",
+      "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"
+    }
+  }
+  ```

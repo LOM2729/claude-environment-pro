@@ -57,6 +57,22 @@
 - 远程图片像素可让发件方知道邮件被打开；跟踪链接也可能记录点击。[Proton 的说明](https://proton.me/support/email-tracker-protection)介绍其拦截机制。[Gmail 的说明](https://support.google.com/mail/answer/145919)指出远程图片经 Google 代理加载，不能直接把“显示图片”推断为向发件方暴露真实 IP。邮箱选择不证明账号“权重”。
 - 自动配置／完整搭建的时区按 [默认出口对齐方案](timezone-policy.md) 执行；先明确具体目标和整机影响，保留系统语言。浏览器语言与 Mac 地区另按用户目标处理。操作与读回见 [语言与时区模块](locale-and-language.md)。
 
+## 高频隐形冲突与无 TUN 兜底
+
+- **关闭苹果「iCloud 专用代理」与「限制 IP 地址跟踪」**：开了 iCloud+ 的 Mac／iPhone 经常默认启用「系统设置 → Apple 账户 → iCloud → 专用代理」及 Wi-Fi 详情里的「限制 IP 地址跟踪」，会与 Clash／小火箭抢流量或把出口切到苹果中转 IP，导致 403 或出口跳变。配置前优先排查并建议关闭。
+- **排查后台“抢网卡／插证书”软件**：公司 VPN（EasyConnect／AnyConnect／Tailscale／WireGuard）、游戏加速器（UU／雷神）或杀毒软件的 HTTPS 扫描，可能劫持虚拟网卡路由或注入中间人证书，导致代理失效或报 TLS 错；只读确认后与用户商定保留／临时退出策略。
+- **公司电脑开不了 TUN 时的 Claude Code 代理兜底**：若因无管理员权限或必须保公司 VPN 而无法启用 TUN，可在 `~/.claude/settings.json` 的 `"env"` 中显式指定本地代理端口并放行回环（防止 OAuth `localhost` 回调被劫持），按需加上 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` 减少无关后台遥测（实际端口以本机代理为准）：
+  ```json
+  {
+    "env": {
+      "HTTP_PROXY": "http://127.0.0.1:7890",
+      "HTTPS_PROXY": "http://127.0.0.1:7890",
+      "NO_PROXY": "127.0.0.1,localhost",
+      "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"
+    }
+  }
+  ```
+
 ## 交付口径
 
 每个结论标为“本机实测”“官方文档”“第三方经验”或“尚未验证”。报告实际配置值、变更与回退、通过的连通性测试、未测的故障路径，并单列地区政策风险。不要出现“零封号”“绝对不泄露”。
