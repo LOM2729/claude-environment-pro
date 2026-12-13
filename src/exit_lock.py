@@ -18,9 +18,11 @@ import time
 
 import ai_routing
 import exit_barrier as barrier
+import mac_pin
+import mac_watch
 import claude_group
 
-COMMANDS = ('exit-lock-plan', 'exit-lock-run', 'exit-lock-service')
+COMMANDS = ('exit-lock-plan', 'exit-lock-run', 'exit-lock-service', 'mac-pin-plan', 'mac-pin-check')
 MUTATING_COMMANDS = ('exit-lock-run', 'exit-lock-service')
 SCHEMA = 'claude-exit-lock/1'
 GATE = 'KIT-CLAUDE-LOCK'
@@ -32,10 +34,13 @@ INTERVAL, TIMEOUT, MAX_AGE = 15, 6, 23
 
 
 def register_commands(sub):
+    mac_pin.register(sub)
     p = sub.add_parser(COMMANDS[0], help='Offline: prepare an opt-in Mihomo IP lock in a NEW private directory')
     p.add_argument('--config', required=True)
     p.add_argument('--group', default=ai_routing.GROUP)
     p.add_argument('--expected-ip-file', required=True)
+    p.add_argument('--mac-clash', help='macOS Clash GUI executable. Block and request Claude exit if it quits')
+    p.add_argument('--mac-pin-port', type=int, help='Optional Claude Code loopback listener via the locked gate')
     p.add_argument('--gate-port', type=int, default=17896)
     p.add_argument('--uplink-port', type=int, default=17897)
     p.add_argument('--desktop', help='Verified exact Claude Desktop executable')
@@ -164,6 +169,11 @@ def prepare(c, args):
     extra={'login':args.login_template, 'notify':args.notify, 'gate':args.gate_port, 'uplink':args.uplink_port}
     if args.browser_proxy_port is not None:
         barrier.web_listener(c,candidate,extra,args.web_port,args.browser_proxy_port,GATE)
+    if getattr(args, 'mac_pin_port', None) is not None:
+        c.require(sys.platform == 'darwin' and not args.barrier and args.mac_pin_port != args.gate_port,
+                  'MAC_PIN_MAC_ONLY_OR_PORT_CONFLICT')
+        mac_pin.add_listener(c, candidate, args.mac_pin_port, GATE)
+        extra['mac_pin'] = args.mac_pin_port
     c.require(not args.helper or args.barrier, 'LOCK_HELPER_REQUIRES_BARRIER')
     # JSON is also a valid YAML document. Re-parse exactly what the user will import.
     raw = c.encode(candidate)
@@ -173,6 +183,13 @@ def prepare(c, args):
     plan = {'schema': SCHEMA, 'expected': expected, 'gate': args.gate_port, 'uplink': args.uplink_port,
             'incoming': incoming, 'outgoing': outgoing, 'status': status, 'apps': apps,
             'candidate': c.sha(raw), 'original': c.sha(source)}
+    if getattr(args, 'mac_clash', None):
+        c.require(sys.platform == 'darwin' and not args.barrier and not args.network_only,
+                  'MAC_WATCH_WITHOUT_FIREWALL_ONLY')
+        c.require(not any(Path(a['path']).name == 'cli.js' for a in apps), 'MAC_WATCH_NATIVE_CLI_REQUIRED')
+        c.require(apps or args.browser_proxy_port or args.mac_pin_port, 'MAC_WATCH_NO_TARGETS')
+        extra['mac_clash'] = mac_watch.clash_path(c, args.mac_clash)
+        c.require(all(app['path'] != extra['mac_clash'] for app in apps), 'MAC_WATCH_DUPLICATE_TARGET')
     plan.update(extra)
     c.require(not args.network_only or args.barrier, 'LOCK_NETWORK_ONLY_REQUIRES_BARRIER')
     if args.network_only:
@@ -182,7 +199,7 @@ def prepare(c, args):
         c.require(old['candidate'] != c.sha(source) and (old['original'] != c.sha(source) or old['expected'] != expected),
                   'LOCK_NEW_AUDITED_NODE_CONFIG_REQUIRED')
         c.require(old['apps']==plan['apps'] and all(old.get(k)==plan.get(k) for k in
-                  ('login','web','ordinary','gate','uplink')) and bool(old.get('firewall'))==args.barrier,
+                  ('login','web','ordinary','gate','uplink','mac_pin','mac_clash')) and bool(old.get('firewall'))==args.barrier,
                   'LOCK_REBIND_SCOPE_CHANGED')
         plan['previous']=args.previous_sha256
     elif args.previous_sha256:
@@ -210,6 +227,7 @@ def prepare(c, args):
     if args.login_template:
         service_template(c, out.resolve(), plan, args.login_template)
     return {'status': 'offline_candidate_only', 'plan_sha256': c.sha(c.encode(plan)),
+            'mac_gui_watch':bool(plan.get('mac_clash')), 'mac_cli_port':plan.get('mac_pin'),
             'firewall_sha256':plan.get('firewall'), 'dedicated_browser':bool(plan.get('web')),
             'rebind_candidate':bool(args.rebind_from),'process_scope': [a['role'] for a in plan['apps']], 'gate_port': plan['gate'],
             'uplink_port': plan['uplink'], 'installed': False, 'network_requests': 0}
@@ -233,6 +251,9 @@ def authorized(c, args):
         c.require(isinstance(plan[key], str) and re.fullmatch('[0-9a-f]{64}', plan[key]), 'LOCK_INVALID_PLAN')
     for filename, key in [('locked.yaml', 'candidate'), ('before.private', 'original')]:
         c.require(c.sha(c.read_bytes(Path(args.plan).with_name(filename))) == plan[key], 'LOCK_SOURCE_CHANGED')
+    if 'mac_clash' in plan:
+        c.require(sys.platform=='darwin' and os.getuid()!=0 and
+                  mac_watch.clash_path(c,plan['mac_clash']) == plan['mac_clash'], 'MAC_WATCH_REVIEW_REQUIRED')
     apps = plan['apps']
     c.require(isinstance(apps, list) and len(apps) <= 2 and
               (not apps or args.allow_close_claude), 'LOCK_EXPLICIT_CLOSE_CONSENT_REQUIRED')
@@ -298,9 +319,20 @@ class Guard:
         self.last_notice = {}
         self.checking = asyncio.Lock()
         self.wake = asyncio.Event()
+        self.clash = None if plan.get('mac_clash') else True
+        self.epoch = 0
+
+    def set_clash(self, alive):
+        if self.clash == alive:
+            return
+        self.clash = alive
+        self.epoch += 1
+        if not alive:
+            self.decide(False)
+        self.wake.set()
 
     def valid(self):
-        if self.opened is None:
+        if not self.clash or self.opened is None:
             return False
         elapsed = [time.monotonic() - self.opened[0], time.time() - self.opened[1]]
         # A long idle lease is never sufficient for forwarding a new connection.
@@ -319,6 +351,7 @@ class Guard:
         job.add_done_callback(self.notices.discard)
 
     def decide(self, allow):
+        allow = bool(allow and self.clash)
         state = 'allowed' if allow else 'blocked'
         if (self.opened is None and not self.blocked) or self.blocked == allow:
             print('Claude IP lock: ' + state, flush=True)
@@ -332,6 +365,9 @@ class Guard:
 
     async def refresh(self, on_demand=False):
         async with self.checking:
+            if not self.clash:
+                return
+            epoch = self.epoch
             # Coalesce bursts. Do not let failed requests start a probe loop.
             if on_demand and (not self.valid() or time.monotonic() - self.opened[0] < 3):
                 return
@@ -340,26 +376,35 @@ class Guard:
                 good = await asyncio.wait_for(asyncio.to_thread(probe, self.plan), TIMEOUT)
             except Exception:
                 good = False
-            self.decide(good and 0 <= time.time() - start <= TIMEOUT)
+            if epoch == self.epoch:
+                self.decide(good and 0 <= time.time() - start <= TIMEOUT)
 
     async def monitor(self):
+        # Always probe at startup and on the timer. Only coalesce wake-ups
+        # from a new tunnel that has just verified its own route.
+        requested = False
         while True:
-            await self.refresh()
             self.wake.clear()
+            if not self.clash:
+                await self.wake.wait()
+                requested = False
+                continue
+            await self.refresh(on_demand=requested and self.valid())
+            requested = False
+            if self.wake.is_set():
+                continue
             interval = (INTERVAL if self.active else 90) if self.valid() else 10
             try:
                 await asyncio.wait_for(self.wake.wait(), interval)
+                requested = True
             except asyncio.TimeoutError:
-                continue
-            # The first connection after an idle spell already verified its own path.
-            if self.valid():
-                await asyncio.sleep(max(0, INTERVAL - (time.monotonic() - self.opened[0])))
+                pass
 
     async def check_expiry(self):
         beat = 0
         while True:
             beat += 1
-            if self.valid() and beat % 5 == 0:
+            if self.valid() and (self.plan.get('mac_clash') or beat % 5 == 0):
                 try:
                     _, writer = await asyncio.wait_for(asyncio.open_connection(LOCAL, self.plan['uplink']), 1)
                     writer.close()
@@ -500,7 +545,9 @@ async def serve(plan, ps=None):
     guard = Guard(plan)
     async with await asyncio.start_server(guard.accept, LOCAL, plan['gate'], limit=8192) as server:
         jobs = [server.serve_forever(), guard.monitor(), guard.check_expiry()]
-        if ps:
+        if plan.get('mac_clash'):
+            jobs.append(mac_watch.Watch(mac_watch.MacProcesses(),guard,digest).run())
+        elif ps:
             jobs.append(watch_processes(ps, guard))
         try:
             await asyncio.gather(*jobs)
@@ -512,11 +559,15 @@ async def serve(plan, ps=None):
 def run(c, args):
     if args.command == COMMANDS[0]:
         return prepare(c, args)
+    if args.command == 'mac-pin-plan':
+        return mac_pin.prepare(c, args)
+    if args.command == 'mac-pin-check':
+        return mac_pin.check(c, args)
     if args.command == 'exit-lock-service':
         return barrier.manage(c, args)
     plan = authorized(c, args)
     ps = None
-    if plan['apps']:
+    if plan['apps'] and not plan.get('mac_clash'):
         c.require(sys.platform in ('darwin', 'win32') and
                   (not hasattr(os, 'getuid') or os.getuid() != 0), 'LOCK_STANDARD_MAC_OR_WINDOWS_USER_REQUIRED')
         try:

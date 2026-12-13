@@ -10,7 +10,7 @@ import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-EXTRA_RUNTIME = ('exit_barrier.py', 'exit_lock_task.ps1', 'exit_lock_firewall.ps1', 'exit_lock_proxy.js', 'exit_lock.py', 'exit_lock_check.js', 'exit_lock_gate.js', 'exit_lock_gate.css',
+EXTRA_RUNTIME = ('mac_watch.py', 'mac_pin.py', 'exit_barrier.py', 'exit_lock_task.ps1', 'exit_lock_firewall.ps1', 'exit_lock_proxy.js', 'exit_lock.py', 'exit_lock_check.js', 'exit_lock_gate.js', 'exit_lock_gate.css',
                  'exit_lock_blocked.html', 'intake_flow.py', 'browser_webrtc.py', 'browser_webrtc.html', 'skill_updates.py',
                  'scoped_cleanup.py', 'windows_cleanup.py', 'native_client.py', 'system_guard.py',
                  'system_guard_windows.ps1', 'remote_setup.py', 'guard_handoff.py')
@@ -27,7 +27,7 @@ def files():
     result = list(ROOT_FILES)
     for system in ('mac', 'windows'):
         base = f'.agents/skills/claude-{system}-readiness/'
-        extras = ('article-claims.md', 'mac-checks.md', 'related-source-review.md') if system == 'mac' else ('claim-review.md', 'windows-checks.md')
+        extras = ('mac-pin.md', 'article-claims.md', 'mac-checks.md', 'related-source-review.md') if system == 'mac' else ('claim-review.md', 'windows-checks.md')
         result += [base + x for x in ('SKILL.md', 'assets/customer-checklist.md', 'assets/report-template.md',
                                      'scripts/claude_setup.py', 'scripts/config_recovery.py', 'scripts/lifecycle_acceptance.py', 'scripts/workflow_progress.py', 'scripts/report_dashboard.py', 'scripts/ai_routing.py', 'scripts/claude_group.py', 'scripts/community_routing.py', 'scripts/community_snapshot.json', 'scripts/COMMUNITY-DATA-LICENSE.txt', 'scripts/connection_reuse.py', 'scripts/connection_workflow.py', 'scripts/ai_domains.json', 'scripts/network_checks.py', 'scripts/dns_readiness.py', 'scripts/shadow_domestic.py', 'scripts/domestic_policy.py', 'scripts/domestic_cn.list', 'scripts/domestic_video.list', 'scripts/domestic_sources.json', 'scripts/DOMESTIC-DATA-LICENSE.txt', 'scripts/unified_policy.py', 'scripts/contact_checks.py', 'scripts/ipv6_scope.py', 'scripts/check_ipv6_binding.ps1', 'scripts/readiness_lifecycle.py', 'scripts/collect_dns_identity.ps1', 'scripts/collect_windows.ps1', 'scripts/requirements.txt')]
         result += [base + 'scripts/' + name for name in EXTRA_RUNTIME]
@@ -88,7 +88,7 @@ def build():
             shutil.copyfile(ROOT / relative, target)
         info = {'name': 'Claude 环境检测', 'version': version,
                 'repository': 'https://github.com/LOM2729/claude-environment-pro',
-                'capabilities': ['opt_in_claude_app_barrier', 'opt_in_claude_exit_lock', 'offline_binary_status_dashboard', 'bound_workflow_checkpoint_and_resume', 'mode_aware_customer_reports', 'scoped_config_file_recovery', 'per_event_lifecycle_acceptance', 'baseline_drift_review', 'opt_in_network_probes', 'fresh_preflight_and_opt_in_launch', 'ai_proxy_only_candidate_and_audit', 'codex_batch_configuration_workflow', 'local_metadata_collection', 'offline_reports', 'private_config_diff', 'content_readback_verification', 'task_specific_offline_intake', 'browser_profile_webrtc_probe', 'pinned_skill_update_comparison', 'scoped_mac_data_quarantine', 'native_clash_rules_adapter', 'opt_in_native_system_guard', 'reviewed_linux_remote_deployment'],
+                'capabilities': ['mac_clash_quit_watch', 'mac_scoped_proxy_pin', 'opt_in_claude_app_barrier', 'opt_in_claude_exit_lock', 'offline_binary_status_dashboard', 'bound_workflow_checkpoint_and_resume', 'mode_aware_customer_reports', 'scoped_config_file_recovery', 'per_event_lifecycle_acceptance', 'baseline_drift_review', 'opt_in_network_probes', 'fresh_preflight_and_opt_in_launch', 'ai_proxy_only_candidate_and_audit', 'codex_batch_configuration_workflow', 'local_metadata_collection', 'offline_reports', 'private_config_diff', 'content_readback_verification', 'task_specific_offline_intake', 'browser_profile_webrtc_probe', 'pinned_skill_update_comparison', 'scoped_mac_data_quarantine', 'native_clash_rules_adapter', 'opt_in_native_system_guard', 'reviewed_linux_remote_deployment'],
                 'system_config_apply': 'explicit_reviewed_guard_or_remote_plan_only',
                 'default_system_changes': False, 'native_acceptance': 'not_run', 'active_network_probes': 'explicit_plan_and_opt_in_only',
                 'text_config_apply': 'explicit_exact_plan_only_no_client_reload',

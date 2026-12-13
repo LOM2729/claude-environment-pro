@@ -150,7 +150,9 @@ def manage(c, args):
     c.require(args.action=='status' or args.confirm, 'LOCK_SERVICE_CONFIRM_REQUIRED')
     if args.action=='install':
         exit_lock.authorized(c,args)
-        if plan['apps']:
+        if plan.get('mac_clash'):
+            exit_lock.mac_watch.MacProcesses()
+        elif plan['apps']:
             try:
                 import psutil
             except ImportError:

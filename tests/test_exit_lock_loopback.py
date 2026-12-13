@@ -96,6 +96,8 @@ class Relay(unittest.IsolatedAsyncioTestCase):
         web = available_mixed_port()
         self.policy['gate'] = self.gate
         lock.barrier.web_listener(c,data,self.policy,web,mixed,lock.GATE)
+        mac_port=available_mixed_port()
+        lock.mac_pin.add_listener(c,data,mac_port,lock.GATE)
         with tempfile.TemporaryDirectory() as d:
             path = Path(d)/'test.yaml'
             path.write_bytes(c.encode(data))
@@ -116,7 +118,10 @@ class Relay(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(len(self.calls),1)
                 wr,ww = await self.echo_ok(web,False)
                 self.assertEqual(len(self.calls),2)
+                mac_client,_ = await self.echo_ok(mac_port,False)
+                self.assertEqual(len(self.calls),3)
                 self.guard.decide(False)
+                self.assertFalse(await asyncio.wait_for(mac_client.read(1),3))
                 self.assertFalse(await asyncio.wait_for(wr.read(1),3))
                 self.assertFalse(await asyncio.wait_for(r.read(1),3))
                 # HTTP inbound can signal CONNECT success before dialing. Check actual bytes.
@@ -129,11 +134,13 @@ class Relay(unittest.IsolatedAsyncioTestCase):
                         self.assertNotIn(b'secret-blocked',await asyncio.wait_for(r.read(),5))
                     except ConnectionError:
                         pass
-                    self.assertEqual(len(self.calls),2)
+                    self.assertEqual(len(self.calls),3)
                 proc.terminate()
                 await asyncio.wait_for(proc.wait(), 5)
                 with self.assertRaises(OSError):
                     await asyncio.open_connection(lock.LOCAL,web)
+                with self.assertRaises(OSError):
+                    await asyncio.open_connection(lock.LOCAL,mac_port)
             finally:
                 if proc.returncode is None:
                     proc.terminate()

@@ -191,7 +191,7 @@ class RemoteSetup(unittest.TestCase):
         value.pop('ssh')
         source = {'kind': 'existing', 'path': '/source/mihomo', 'sha256': remote.digest(binary)}
         if https:
-            raw = gzip.compress(binary)
+            raw = gzip.compress(binary, mtime=0)
             source = {'kind': 'https', 'url': 'https://example.invalid/mihomo.gz', 'sha256': remote.digest(raw),
                       'binary_sha256': remote.digest(binary), 'compression': 'gzip'}
         value['core'] = {'source': source, 'configuration_file': '/source/mihomo.json', 'configuration_sha256': remote.digest(config),
@@ -359,7 +359,7 @@ class RemoteSetup(unittest.TestCase):
     def test_pinned_download_and_gzip_binary_are_verified_without_real_network(self):
         value, binary, config = self.core_input(https=True)
         folder, pin, host, _ = self.prepare_core_host(value, binary, config)
-        host.fetcher = lambda unused: gzip.compress(binary)
+        host.fetcher = lambda unused: gzip.compress(binary, mtime=0)
         result = remote.activate(folder, pin, True, True, host)
         self.assertEqual(result['status'], 'applied_pending_confirmation', result)
         self.assertEqual(host.path(remote._paths(host.spec)['binary']).read_bytes(), binary)
