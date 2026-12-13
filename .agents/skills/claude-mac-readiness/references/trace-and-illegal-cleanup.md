@@ -24,36 +24,42 @@
 - 先只读盘点本机已装 VPN；优先用客户端自带的“清除日志”功能。
 - 若需停服务或管理员权限才能移动日志，先说明会短暂断开 VPN 并单独确认；移前整份备份。
 
-### 3. Shell 历史：只精准删“查 IP”的命令行（保留其余历史）
+### 3. Shell 历史：只初筛候选行，人工核对后再精确移除（保留其余历史）
 
-常见查 IP / 测泄漏关键字：
+> **防误删与只读边界**：
+> 1. 下列关键字**仅用于只读初筛定位候选行，严禁按关键字直接批量过滤删除**（如 `myip`、`checkip` 等可能误命中普通开发、测试或运维命令）；必须由用户本人在本机核对确认具体待删行号后，再按精确行号定向移除。
+> 2. **只读初筛阶段（🟢 A 档）不得修改 `HISTFILE`、也不得关闭任何终端窗口**；只有进入确认后的写入清理阶段（🔴 C 档），才按需请用户手动关闭其他终端窗口并暂停当前会话历史写入。
+
+常见查 IP / 测泄漏初筛关键字：
 ```text
 ipinfo\.io|ip\.sb|ifconfig\.(me|co)|icanhazip|ipify|ip-api\.com|ipapi\.co|ip\.gs|cip\.cc|myip|ipecho|checkip|whatismyip|ping0\.cc|ip\.check\.place|ip\.net\.coffee|ipleak|browserleaks|dnsleaktest
 ```
 
-**macOS / Linux（zsh / bash）**：
+**阶段 A：只读初筛（🟢 A 档，不改 `HISTFILE`，不关闭终端）**
+
+- **macOS / Linux（zsh / bash）**：
 ```bash
-# 1. 经用户确认后关闭其他终端窗口（防止 SHARE_HISTORY 把旧历史写回）
-unset HISTFILE
-H="${HISTFILE_REAL:-$HOME/.zsh_history}"   # bash 改为 ~/.bash_history
+H="${HISTFILE:-$HOME/.zsh_history}"   # bash 改为 ~/.bash_history
 P='ipinfo\.io|ip\.sb|ifconfig\.(me|co)|icanhazip|ipify|ip-api\.com|ipapi\.co|ip\.gs|cip\.cc|myip|ipecho|checkip|whatismyip|ping0\.cc|ip\.check\.place|ip\.net\.coffee|ipleak|browserleaks|dnsleaktest'
-# 2. 只读统计命中条数，并仅输出行号与命中的检测站关键字（严禁输出完整命令行原文，防泄露真实 IP、订阅链接或密钥）
+# 只读统计命中条数，并仅输出行号与命中的初筛关键字（严禁输出完整命令行原文，防泄露真实 IP、订阅链接或密钥）
 grep -a -i -c -E "$P" "$H"
 grep -a -i -n -o -E "$P" "$H"
-# 3. 确认后整份备份，再过滤写回（fish 请改用自带 history delete）
 ```
 
-**Windows（PowerShell）**：
+- **Windows（PowerShell）**：
 ```powershell
-# 1. 经用户确认后关闭其他 PowerShell / 终端窗口
 $H = (Get-PSReadLineOption).HistorySavePath
 $P = 'ipinfo\.io|ip\.sb|ifconfig\.(me|co)|icanhazip|ipify|ip-api\.com|ipapi\.co|ip\.gs|cip\.cc|myip|ipecho|checkip|whatismyip|ping0\.cc|ip\.check\.place|ip\.net\.coffee|ipleak|browserleaks|dnsleaktest'
-# 2. 只读统计命中条数，仅输出行号与命中的检测站关键字（严禁输出完整命令行原文，防泄露真实 IP、订阅链接或密钥）
+# 只读统计命中条数，仅输出行号与命中的初筛关键字（严禁输出完整命令行原文，防泄露真实 IP、订阅链接或密钥）
 $m = Select-String -LiteralPath $H -Pattern $P
 "Matched lines: $($m.Count)"
 $m | ForEach-Object { "{0}: {1}" -f $_.LineNumber, $_.Matches[0].Value }
-# 3. 确认后再整份备份并过滤写回 + ClearHistory
 ```
+
+**阶段 B：人工复核与精确行号清理（🔴 C 档，逐项确认后执行）**
+1. 由用户本人在本机查看上述候选行号对应的内容，排除普通开发／运维命令，明确列出**批准删除的精确行号**（不要把完整敏感命令贴进聊天）。
+2. 获得明确批准后，再请用户按需手动关闭其他终端窗口，在当前会话暂停历史写入（zsh / bash 可在写入前临时 `unset HISTFILE`，fish 改用自带 `history delete`）。
+3. 先将历史文件**整份备份**到本机私有隔离目录并校验一致，再**仅删除已批准的精确行号**并写回（PowerShell 写回后按需执行 `[Microsoft.PowerShell.PSConsoleReadLine]::ClearHistory()`）。
 
 ### 4. 其他易漏痕迹与换号前必查
 - **iTerm2 自动会话日志**（只读查 `defaults read com.googlecode.iterm2 | grep -i -E 'AutoLog|LogDirectory'`）、**tmux-resurrect** 窗格缓存。
