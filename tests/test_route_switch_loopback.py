@@ -28,7 +28,7 @@ def profile(a=18001,b=18002,mixed=17890):
             'proxy-groups':[ai.expected_group('A',ai.GROUP),ai.expected_group('A',claude_group.name(ai.GROUP)),
                             {'name':'Everyday','type':'select','proxies':['A','B']}],
             'rules':claude_group.guarded_rules(ai.catalog(c),'json',ai.GROUP)
-                    +['DOMAIN,keep.test,DIRECT','DOMAIN,drop.test,REJECT','MATCH,AI-ONLY']}
+                    +['DOMAIN,keep.test,DIRECT','DOMAIN,drop.test,REJECT','MATCH,'+ai.GROUP]}
 
 
 class RoutePolicy(unittest.TestCase):
@@ -39,8 +39,8 @@ class RoutePolicy(unittest.TestCase):
             self.assertEqual(result['rules'][-1],'MATCH,'+(chosen or path.DAILY))
             self.assertEqual(result['rules'][3*len(lock.DOMAINS):-1],base['rules'][:-1])
             self.assertEqual(result['listeners'][-1]['proxy'],'A')
-            self.assertEqual(base['rules'][-1],'MATCH,AI-ONLY')
-        for bad in ('GLOBAL','DIRECT','AI-ONLY','AI-ONLY-Claude','bogus'):
+            self.assertEqual(base['rules'][-1],'MATCH,'+ai.GROUP)
+        for bad in ('GLOBAL','DIRECT',ai.GROUP,claude_group.name(ai.GROUP),'bogus'):
             with self.assertRaises(c.SetupError):
                 lock.overlay(c,base,ai.GROUP,17896,17897,'a','b',bad)
 
@@ -169,7 +169,8 @@ class Switch(unittest.IsolatedAsyncioTestCase):
         return r
 
     async def test_switch_and_global_revoke(self):
-        self.control('PUT','/proxies/KIT-DAILY',{'name':'B'})
+        import urllib.parse
+        self.control('PUT','/proxies/'+urllib.parse.quote(path.DAILY,safe=''),{'name':'B'})
         await self.request(self.mixed,'daily.invalid')
         await self.request(self.mixed)
         live=await self.request(self.web)

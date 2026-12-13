@@ -71,7 +71,7 @@ class AIRouting(unittest.TestCase):
         self.assertEqual(actual['proxy-groups'][:-1], BASE['proxy-groups'])
         for key in ('proxies', 'dns', 'mode'):
             self.assertEqual(actual[key], BASE[key])
-        self.assertEqual(actual['proxy-groups'][-1], ai.expected_group('Customer Node', 'AI-ONLY'))
+        self.assertEqual(actual['proxy-groups'][-1], ai.expected_group('Customer Node', ai.GROUP))
         self.assertEqual(result['added_rule_count'], 3 * result['domain_count'])
         self.assertNotIn(SECRET, json.dumps(result))
         self.assertFalse(result['runtime_verified'])
@@ -80,11 +80,11 @@ class AIRouting(unittest.TestCase):
         self.assertEqual(c.verify_readback(plan, candidate, True)['status'], 'candidate_bytes_match')
 
     def test_each_domain_udp_deny_precedes_proxy_then_guard(self):
-        rules = ai.guarded_rules(self.data, 'yaml', 'AI-ONLY')
+        rules = ai.guarded_rules(self.data, 'yaml', ai.GROUP)
         for i in range(0, len(rules), 3):
             self.assertIn('(NETWORK,udp)', rules[i])
             self.assertTrue(rules[i].endswith(',REJECT'))
-            self.assertTrue(rules[i + 1].endswith(',AI-ONLY'))
+            self.assertTrue(rules[i + 1].endswith(',' + ai.GROUP))
             self.assertTrue(rules[i + 2].endswith(',REJECT'))
         self.assertNotIn('DIRECT', '\n'.join(rules))
 
@@ -119,7 +119,7 @@ class AIRouting(unittest.TestCase):
             elif inside:
                 lines[i] = '  ' + line
         _, candidate, _ = self.prepare('\n'.join(lines), 'yaml')
-        self.assertEqual(c.parse_config(candidate.read_bytes(), 'yaml')['proxy-groups'][-1]['name'], 'AI-ONLY')
+        self.assertEqual(c.parse_config(candidate.read_bytes(), 'yaml')['proxy-groups'][-1]['name'], ai.GROUP)
 
     def test_yaml_empty_group_list(self):
         import yaml
@@ -234,7 +234,7 @@ class AIRouting(unittest.TestCase):
 
     def test_colliding_group_not_overwritten(self):
         obj = copy.deepcopy(BASE)
-        obj['proxy-groups'].append(ai.expected_group('Customer Node', 'AI-ONLY'))
+        obj['proxy-groups'].append(ai.expected_group('Customer Node', ai.GROUP))
         self.rejected(obj, 'AI_GROUP_ALREADY_EXISTS')
 
     def test_script_cannot_override_rule_mode(self):

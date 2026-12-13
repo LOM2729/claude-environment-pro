@@ -16,14 +16,14 @@ from test_ai_routing import BASE
 
 class DomesticPolicy(unittest.TestCase):
     def build(self, base=None, **kwargs):
-        return d.build_semantics(c, copy.deepcopy(BASE if base is None else base), 'json', 'Customer Node', 'AI-ONLY', **kwargs)
+        return d.build_semantics(c, copy.deepcopy(BASE if base is None else base), 'json', 'Customer Node', ai.GROUP, **kwargs)
 
     def test_order_and_no_global_udp_enable(self):
         original = copy.deepcopy(BASE)
         original['rules'].insert(0, 'NETWORK,udp,REJECT')
         result = self.build(original)
         rules = result['rules']
-        guards = claude_group.guarded_rules(ai.catalog(c), 'json', 'AI-ONLY')
+        guards = claude_group.guarded_rules(ai.catalog(c), 'json', ai.GROUP)
         self.assertEqual(rules[:len(guards)], guards)
         self.assertLess(rules.index(d.VIDEO_RULE), rules.index(d.UDP_RULE))
         self.assertLess(rules.index(d.UDP_RULE), rules.index(d.CN_RULE))
@@ -61,7 +61,7 @@ class DomesticPolicy(unittest.TestCase):
         review={'schema':'claude-direct-review/1','config_semantic_sha256':c.sha(c.encode(obj)),
                 'entries':[{'rule':rule,'decision':'proxy','reason':'Customer requested proxy.'}]}
         result=self.build(obj,direct_review=review)
-        self.assertIn('DOMAIN,customer.test,AI-ONLY',result['rules'])
+        self.assertIn('DOMAIN,customer.test,' + ai.GROUP, result['rules'])
 
     def test_package_candidate_readback_and_inline_scan(self):
         with tempfile.TemporaryDirectory() as folder:

@@ -38,9 +38,10 @@ class CommunityRouting(unittest.TestCase):
             self.assertNotIn(('IP-CIDR', '34.8.0.0/16'), pairs)
             self.assertGreater(len(pairs), 100)
             for fmt in ('json', 'shadowrocket'):
+                derived = cg.name(ai.GROUP)
                 result = d.build_semantics(c, self.original(fmt), fmt, 'Customer Node', ai.GROUP)
                 rules = result['rule' if fmt == 'shadowrocket' else 'rules']
-                block = community.guarded_rules(fmt, 'AI-ONLY-Claude')
+                block = community.guarded_rules(fmt, derived)
                 self.assertEqual(rules[:len(block)], block)
                 self.assertFalse(any(r.startswith(('GEOSITE', 'IP-ASN')) for r in rules))
                 self.assertFalse(any('2607:6bc0' in r for r in rules))
@@ -58,27 +59,29 @@ class CommunityRouting(unittest.TestCase):
             self.assertEqual(new, d.build_semantics(c, new, fmt, 'Customer Node', 'Chosen AI'))
 
     def test_upgrade_previous_community_block_and_keep_supplement_priority(self):
+        derived = cg.name(ai.GROUP)
         for fmt in ('json', 'shadowrocket'):
             with self.subTest(format=fmt):
                 original = self.original(fmt)
                 key = 'rule' if fmt == 'shadowrocket' else 'rules'
                 original[key].insert(-1, 'DOMAIN-SUFFIX,googleapis.com,Customer Node')
                 current = d.build_semantics(c, original, fmt, 'Customer Node', ai.GROUP)
-                current_block = community.guarded_rules(fmt, 'AI-ONLY-Claude')
-                old_block = community.guarded_rules(fmt, 'AI-ONLY-Claude', include_supplements=False)
+                current_block = community.guarded_rules(fmt, derived)
+                old_block = community.guarded_rules(fmt, derived, include_supplements=False)
                 old = copy.deepcopy(current)
                 old[key][:len(current_block)] = old_block
                 upgraded = d.build_semantics(c, old, fmt, 'Customer Node', ai.GROUP)
                 self.assertEqual(upgraded, current)
-                self.assertLess(upgraded[key].index('DOMAIN,fcmtoken.googleapis.com,AI-ONLY-Claude'),
-                                upgraded[key].index('DOMAIN-SUFFIX,googleapis.com,AI-ONLY'))
+                self.assertLess(upgraded[key].index('DOMAIN,fcmtoken.googleapis.com,' + derived),
+                                upgraded[key].index('DOMAIN-SUFFIX,googleapis.com,' + ai.GROUP))
                 self.assertEqual(d.build_semantics(c, upgraded, fmt, 'Customer Node', ai.GROUP), upgraded)
 
     def test_each_partial_extension_or_binding_mutation_is_rejected(self):
+        derived = cg.name(ai.GROUP)
         for fmt in ('json', 'shadowrocket'):
             result = d.build_semantics(c, self.original(fmt), fmt, 'Customer Node', ai.GROUP)
             key = 'rule' if fmt == 'shadowrocket' else 'rules'
-            for index in (0, 1, 2, len(community.guarded_rules(fmt, 'AI-ONLY-Claude')) - 1):
+            for index in (0, 1, 2, len(community.guarded_rules(fmt, derived)) - 1):
                 for action in ('remove', 'direct'):
                     broken = copy.deepcopy(result)
                     if action == 'remove':
@@ -107,11 +110,12 @@ class CommunityRouting(unittest.TestCase):
         self.assertTrue(scope['asn_snapshot_end'])
 
     def test_coverage_rejects_ambiguous_duplicate_selector_bindings(self):
+        derived = cg.name(ai.GROUP)
         for fmt in ('json', 'shadowrocket'):
             result = d.build_semantics(c, self.original(fmt), fmt, 'Customer Node', ai.GROUP)
             key = 'proxy group' if fmt == 'shadowrocket' else 'proxy-groups'
-            result[key].append('AI-ONLY-Claude = select, DIRECT' if fmt == 'shadowrocket' else
-                               {'name': 'AI-ONLY-Claude', 'type': 'select', 'proxies': ['DIRECT']})
+            result[key].append(derived + ' = select, DIRECT' if fmt == 'shadowrocket' else
+                               {'name': derived, 'type': 'select', 'proxies': ['DIRECT']})
             rows = community.coverage(c, result, fmt, 'Customer Node', ai.GROUP)
             self.assertTrue(all(row['status'] == '未完成' for row in rows))
 
@@ -145,7 +149,7 @@ class CommunityRouting(unittest.TestCase):
                     if mutation == 'unknown_reference':
                         result[key].insert(-1, 'DOMAIN,unrelated.test,Missing Node')
                     elif mutation == 'early_catchall':
-                        result[key].insert(-1, ('FINAL' if fmt == 'shadowrocket' else 'MATCH') + ',AI-ONLY')
+                        result[key].insert(-1, ('FINAL' if fmt == 'shadowrocket' else 'MATCH') + ',' + ai.GROUP)
                     elif fmt == 'shadowrocket':
                         result[groupkey].append('Extra = select, Extra' if mutation == 'cycle' else result[groupkey][0])
                     else:

@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import re
 
-GROUP = 'AI-ONLY'
+GROUP = '🤖 其他 AI【固定】'
 REJECT_ACTIONS = {'REJECT', 'REJECT-DROP', 'REJECT-NO-DROP'}
 TRANSPORTS = {'http', 'socks5', 'ss', 'ssr', 'vmess', 'vless', 'trojan', 'hysteria',
               'hysteria2', 'tuic', 'wireguard', 'snell', 'anytls', 'ssh', 'shadowsocks',

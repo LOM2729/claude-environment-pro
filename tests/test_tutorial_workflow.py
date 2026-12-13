@@ -8,6 +8,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
+import ai_routing
 import claude_setup as c
 import domestic_policy
 from test_ai_routing import BASE
@@ -15,7 +16,7 @@ from test_ai_routing import BASE
 
 class TutorialWorkflow(unittest.TestCase):
     def test_generated_candidate_and_missing_rule_produce_honest_reports(self):
-        candidate = domestic_policy.build_semantics(c, BASE, 'json', 'Customer Node', 'AI-ONLY')
+        candidate = domestic_policy.build_semantics(c, BASE, 'json', 'Customer Node', ai_routing.GROUP)
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             config = root / 'candidate.json'

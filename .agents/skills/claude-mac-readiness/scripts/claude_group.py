@@ -9,7 +9,12 @@ SUFFIXES = frozenset(('claude.ai', 'claude.com', 'anthropic.com',
                       'claudeusercontent.com', 'claudemcpcontent.com'))
 
 
+DEFAULT_CLAUDE = '🔒 Claude 专属【固定】'
+
+
 def name(group):
+    if group == ai.GROUP:
+        return DEFAULT_CLAUDE
     return group + '-Claude'
 
 

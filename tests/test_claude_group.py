@@ -23,6 +23,7 @@ class ClaudeGroup(unittest.TestCase):
         return d.build_semantics(c, original, fmt, node, group, review)
 
     def test_first_party_only_and_guards_stay_first(self):
+        derived = cg.name(ai.GROUP)
         for fmt in self.formats:
             with self.subTest(fmt=fmt):
                 original = self.original(fmt)
@@ -31,20 +32,20 @@ class ClaudeGroup(unittest.TestCase):
                 guards = cg.guarded_rules(ai.catalog(c), fmt, ai.GROUP)
                 self.assertEqual(rules[:len(guards)], guards)
                 for host in cg.SUFFIXES:
-                    self.assertIn('DOMAIN-SUFFIX,' + host + ',AI-ONLY-Claude', rules)
+                    self.assertIn('DOMAIN-SUFFIX,' + host + ',' + derived, rules)
                     self.assertIn('DOMAIN-SUFFIX,' + host + ',REJECT', rules)
                     udp = 'PROTOCOL,UDP' if fmt == 'shadowrocket' else 'NETWORK,udp'
                     reject = 'REJECT-NO-DROP' if fmt == 'shadowrocket' else 'REJECT'
                     self.assertIn('AND,((DOMAIN-SUFFIX,' + host + '),(' + udp + ')),' + reject, rules)
-                self.assertIn('DOMAIN-SUFFIX,openai.com,AI-ONLY', rules)
-                self.assertIn('DOMAIN,challenges.cloudflare.com,AI-ONLY', rules)
-                self.assertEqual(rules[-1], ('FINAL' if fmt == 'shadowrocket' else 'MATCH') + ',AI-ONLY')
+                self.assertIn('DOMAIN-SUFFIX,openai.com,' + ai.GROUP, rules)
+                self.assertIn('DOMAIN,challenges.cloudflare.com,' + ai.GROUP, rules)
+                self.assertEqual(rules[-1], ('FINAL' if fmt == 'shadowrocket' else 'MATCH') + ',' + ai.GROUP)
                 if fmt == 'shadowrocket':
-                    self.assertIn('AI-ONLY = select, Customer Node', result['proxy group'])
-                    self.assertIn('AI-ONLY-Claude = select, Customer Node', result['proxy group'])
+                    self.assertIn(ai.GROUP + ' = select, Customer Node', result['proxy group'])
+                    self.assertIn(derived + ' = select, Customer Node', result['proxy group'])
                 else:
-                    self.assertIn(ai.expected_group('Customer Node', 'AI-ONLY'), result['proxy-groups'])
-                    self.assertIn(ai.expected_group('Customer Node', 'AI-ONLY-Claude'), result['proxy-groups'])
+                    self.assertIn(ai.expected_group('Customer Node', ai.GROUP), result['proxy-groups'])
+                    self.assertIn(ai.expected_group('Customer Node', derived), result['proxy-groups'])
                 self.assertEqual(original, self.original(fmt))
 
     def test_upgrade_previous_domestic_block_and_semantic_idempotence(self):
@@ -56,6 +57,7 @@ class ClaudeGroup(unittest.TestCase):
                 self.assertEqual(self.build(result, fmt), result)
 
     def test_explicit_node_switch_updates_both_groups(self):
+        derived = cg.name(ai.GROUP)
         for fmt in self.formats:
             with self.subTest(fmt=fmt):
                 original = self.original(fmt)
@@ -66,14 +68,15 @@ class ClaudeGroup(unittest.TestCase):
                 before = self.build(original, fmt)
                 after = self.build(before, fmt, node='Other Node')
                 if fmt == 'shadowrocket':
-                    self.assertIn('AI-ONLY = select, Other Node', after['proxy group'])
-                    self.assertIn('AI-ONLY-Claude = select, Other Node', after['proxy group'])
+                    self.assertIn(ai.GROUP + ' = select, Other Node', after['proxy group'])
+                    self.assertIn(derived + ' = select, Other Node', after['proxy group'])
                 else:
-                    for group in (ai.GROUP, cg.name(ai.GROUP)):
+                    for group in (ai.GROUP, derived):
                         self.assertIn(ai.expected_group('Other Node', group), after['proxy-groups'])
                 self.assertEqual(self.build(after, fmt, node='Other Node'), after)
 
     def test_partial_or_tampered_managed_block_fails(self):
+        derived = cg.name(ai.GROUP)
         for fmt in self.formats:
             for mutation in ('missing_rule', 'modified_udp', 'reordered', 'different_node', 'fallback', 'extra_reference', 'duplicate'):
                 with self.subTest(fmt=fmt, mutation=mutation):
@@ -87,44 +90,48 @@ class ClaudeGroup(unittest.TestCase):
                     elif mutation == 'reordered':
                         result[key].insert(0, result[key].pop())
                     elif mutation == 'extra_reference':
-                        result[key].insert(-1, 'DOMAIN,customer.test,AI-ONLY-Claude')
+                        result[key].insert(-1, 'DOMAIN,customer.test,' + derived)
                     elif mutation == 'duplicate':
                         result[groupkey].append(copy.deepcopy(result[groupkey][-1]))
                     elif fmt == 'shadowrocket':
-                        result[groupkey][-1] = 'AI-ONLY-Claude = select, ' + ('Foreign' if mutation == 'different_node' else 'Customer Node, DIRECT')
+                        result[groupkey][-1] = derived + ' = select, ' + ('Foreign' if mutation == 'different_node' else 'Customer Node, DIRECT')
                     else:
                         result[groupkey][-1]['proxies'] = ['Foreign'] if mutation == 'different_node' else ['Customer Node', 'DIRECT']
                     with self.assertRaises(c.SetupError):
                         self.build(result, fmt)
 
     def test_unrelated_derived_group_or_node_collision_is_not_overwritten(self):
+        derived = cg.name(ai.GROUP)
         for fmt in self.formats:
             for collision in ('group', 'node'):
                 with self.subTest(fmt=fmt, collision=collision):
                     original = self.original(fmt)
                     if fmt == 'shadowrocket':
                         key = 'proxy group' if collision == 'group' else 'proxy'
-                        original[key].append('AI-ONLY-Claude = ' + ('select, Customer Node' if collision == 'group' else 'socks5, 192.0.2.11, 1080'))
+                        original[key].append(derived + ' = ' + ('select, Customer Node' if collision == 'group' else 'socks5, 192.0.2.11, 1080'))
                     else:
                         key = 'proxy-groups' if collision == 'group' else 'proxies'
-                        original[key].append(ai.expected_group('Customer Node', 'AI-ONLY-Claude') if collision == 'group' else
-                                             {'name': 'AI-ONLY-Claude', 'type': 'socks5', 'server': '192.0.2.11', 'port': 1080})
+                        original[key].append(ai.expected_group('Customer Node', derived) if collision == 'group' else
+                                             {'name': derived, 'type': 'socks5', 'server': '192.0.2.11', 'port': 1080})
                     before = copy.deepcopy(original)
                     with self.assertRaises(c.SetupError):
                         self.build(original, fmt)
                     self.assertEqual(original, before)
 
     def test_custom_group_and_invalid_or_overlong_derived_labels(self):
+        derived = cg.name(ai.GROUP)
         for fmt in self.formats:
             with self.subTest(fmt=fmt):
                 result = self.build(self.original(fmt), fmt, group='Customer AI')
                 self.assertIn('DOMAIN-SUFFIX,claude.ai,Customer AI-Claude', result['rule' if fmt == 'shadowrocket' else 'rules'])
                 self.assertEqual(self.build(result, fmt, group='Customer AI'), result)
+                legacy = self.build(self.original(fmt), fmt, group='AI-ONLY')
+                self.assertIn('DOMAIN-SUFFIX,claude.ai,AI-ONLY-Claude', legacy['rule' if fmt == 'shadowrocket' else 'rules'])
                 for group in ('x' * 155, 'bad,group'):
                     with self.assertRaises(c.SetupError):
                         self.build(self.original(fmt), fmt, group=group)
                 with self.assertRaises(c.SetupError):
-                    self.build(self.original(fmt), fmt, node='AI-ONLY-Claude')
+                    self.build(self.original(fmt), fmt, node=derived)
 
     def test_original_review_hash_and_exact_candidate_audit(self):
         for fmt in self.formats:
@@ -136,11 +143,11 @@ class ClaudeGroup(unittest.TestCase):
                 review = {'schema': 'claude-direct-review/1', 'config_semantic_sha256': c.sha(c.encode(baseline)),
                           'entries': [{'rule': rule, 'decision': 'proxy', 'reason': 'Explicit customer policy.'}]}
                 candidate = self.build(baseline, fmt, review=review)
-                self.assertIn('DOMAIN,customer.test,AI-ONLY', candidate[key])
+                self.assertIn('DOMAIN,customer.test,' + ai.GROUP, candidate[key])
                 render = lambda obj: u.render_shadow(c, SHADOW, obj).encode() if fmt == 'shadowrocket' else c.encode(obj)
                 self.assertEqual(d.audit(c, render(baseline), render(candidate), fmt, 'Customer Node', direct_review=review)['status'],
                                  'static_policy_matches')
-                candidate[key][1] = 'DOMAIN-SUFFIX,claude.ai,AI-ONLY'
+                candidate[key][1] = 'DOMAIN-SUFFIX,claude.ai,' + ai.GROUP
                 self.assertEqual(d.audit(c, render(baseline), render(candidate), fmt, 'Customer Node', direct_review=review)['status'],
                                  'unexpected_policy_or_other_changes')
                 review['config_semantic_sha256'] = '0' * 64
@@ -155,9 +162,10 @@ class ClaudeGroup(unittest.TestCase):
 
     def test_shadow_equivalent_selector_spacing_is_recognized(self):
         fmt = 'shadowrocket'
+        derived = cg.name(ai.GROUP)
         result = self.build(self.original(fmt), fmt)
         baseline = copy.deepcopy(result)
-        baseline['proxy group'] = [x.replace(' = select, ', '=SELECT,') if x.startswith('AI-ONLY') else x
+        baseline['proxy group'] = [x.replace(' = select, ', '=SELECT,') if x.startswith((ai.GROUP, derived)) else x
                                    for x in baseline['proxy group']]
         self.assertEqual(self.build(baseline, fmt), result)
 

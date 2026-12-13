@@ -28,7 +28,7 @@ class LockTests(unittest.TestCase):
         self.cli.write_bytes(b'fake customer file')
         self.out = self.root/'private'
         self.cfg = self.root/'source.json'
-        self.src = domestic.build_semantics(c,copy.deepcopy(BASE),'json','Customer Node','AI-ONLY')
+        self.src = domestic.build_semantics(c,copy.deepcopy(BASE),'json','Customer Node',lock.ai_routing.GROUP)
         self.cfg.write_bytes(c.encode(self.src))
         self.cmd = ['exit-lock-plan','--controller-port','19555','--config',self.cfg,'--out',self.out,'--expected-ip-file',self.ip,
                     '--cli',self.cli]
@@ -79,7 +79,7 @@ class LockTests(unittest.TestCase):
             data=copy.deepcopy(self.src)
             change(data)
             with self.assertRaises(c.SetupError):
-                lock.overlay(c,data,'AI-ONLY',17896,17897,'a','b')
+                lock.overlay(c,data,lock.ai_routing.GROUP,17896,17897,'a','b')
 
     def test_strict_probe(self):
         with patch('http.client.HTTPSConnection') as factory,patch('ssl.create_default_context'):

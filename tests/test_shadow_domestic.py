@@ -40,14 +40,14 @@ class ShadowDomestic(unittest.TestCase):
         video = native_domains(d.snapshot()[d.VIDEO]['payload'])
         domestic = native_domains(d.snapshot()[d.CN]['payload'])
         expected = guards + [V6, 'DOMAIN,blocked.test,REJECT'] + video + [UDP] + domestic
-        expected += ['GEOIP,CN,DIRECT', 'FINAL,AI-ONLY']
+        expected += ['GEOIP,CN,DIRECT', 'FINAL,' + ai.GROUP]
         self.assertEqual(result['rule'], expected)
         self.assertEqual(result['rule'].count(UDP), 1)
 
     def test_no_mihomo_specific_syntax_or_runtime_claim(self):
         result = self.build()
         self.assertEqual(result['proxy'], self.original['proxy'])
-        self.assertIn('AI-ONLY = select, Customer Node', result['proxy group'])
+        self.assertIn(ai.GROUP + ' = select, Customer Node', result['proxy group'])
         self.assertIn('ipv6 = false', result['general'])
         self.assertIn('udp-policy-not-supported-behaviour = REJECT', result['general'])
         self.assertNotIn('rule-providers', result)

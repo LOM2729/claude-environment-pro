@@ -28,15 +28,15 @@ class UnifiedPolicy(unittest.TestCase):
         self.temp.cleanup()
 
     def build(self, value=BASE, fmt='json'):
-        return unified.build_semantics(c, copy.deepcopy(value), fmt, 'Customer Node', 'AI-ONLY')
+        return unified.build_semantics(c, copy.deepcopy(value), fmt, 'Customer Node', ai.GROUP)
 
     def test_same_proxy_for_ai_foreign_and_preserve_direct_and_denies(self):
         result = self.build()
         self.assertEqual(result['rules'][0], BASE['rules'][0])
         self.assertIn('GEOIP,CN,DIRECT', result['rules'])
-        self.assertEqual(result['rules'][-1], 'MATCH,AI-ONLY')
+        self.assertEqual(result['rules'][-1], 'MATCH,' + ai.GROUP)
         self.assertEqual(result['proxy-groups'][-1]['proxies'], ['Customer Node'])
-        self.assertIn('DOMAIN-SUFFIX,openai.com,AI-ONLY', result['rules'])
+        self.assertIn('DOMAIN-SUFFIX,openai.com,' + ai.GROUP, result['rules'])
         self.assertFalse(result['ipv6']); self.assertFalse(result['dns']['ipv6'])
         self.assertEqual(result['proxies'][0]['ip-version'], 'ipv4')
         self.assertIn(unified.V6_RULE, result['rules'])
@@ -47,15 +47,15 @@ class UnifiedPolicy(unittest.TestCase):
         original['rules'].insert(-1, 'RULE-SET,foreign-sites,Foreign,no-resolve')
         original['rules'].insert(-1, 'DOMAIN,other.example,Customer Node')
         result = self.build(original)
-        self.assertIn('RULE-SET,foreign-sites,AI-ONLY,no-resolve', result['rules'])
-        self.assertIn('DOMAIN,other.example,AI-ONLY', result['rules'])
+        self.assertIn('RULE-SET,foreign-sites,' + ai.GROUP + ',no-resolve', result['rules'])
+        self.assertIn('DOMAIN,other.example,' + ai.GROUP, result['rules'])
 
     def test_migration_from_old_managed_ai_rules_and_idempotence(self):
-        old, _ = ai.semantic_candidate(c, BASE, 'json', 'Customer Node', 'AI-ONLY', ai.catalog(c))
+        old, _ = ai.semantic_candidate(c, BASE, 'json', 'Customer Node', ai.GROUP, ai.catalog(c))
         result = self.build(old)
         self.assertEqual(result, self.build(result))
         self.assertEqual(result['rules'].count(unified.V6_RULE), 1)
-        self.assertEqual(sum(g['name'] == 'AI-ONLY' for g in result['proxy-groups']), 1)
+        self.assertEqual(sum(g['name'] == ai.GROUP for g in result['proxy-groups']), 1)
 
     def test_foreign_direct_requires_explicit_review_and_can_be_proxied(self):
         obj = copy.deepcopy(BASE)
@@ -65,12 +65,12 @@ class UnifiedPolicy(unittest.TestCase):
             self.build(obj)
         review = {'schema':'claude-direct-review/1', 'config_semantic_sha256':c.sha(c.encode(obj)),
                   'entries':[{'rule':rule,'decision':'proxy','reason':'本轮已确认属于应走统一代理的国外访问。'}]}
-        result = unified.build_semantics(c, obj, 'json', 'Customer Node', 'AI-ONLY', review)
-        self.assertIn('DOMAIN-SUFFIX,bbc.co.uk,AI-ONLY', result['rules'])
+        result = unified.build_semantics(c, obj, 'json', 'Customer Node', ai.GROUP, review)
+        self.assertIn('DOMAIN-SUFFIX,bbc.co.uk,' + ai.GROUP, result['rules'])
         self.assertNotIn(rule, result['rules'])
         self.assertEqual(unified.audit(c,c.encode(obj),c.encode(result),'json','Customer Node',direct_review=review)['status'],'static_policy_matches')
         review['entries'][0]['decision'] = 'pending'
-        with self.assertRaises(c.SetupError): unified.build_semantics(c,obj,'json','Customer Node','AI-ONLY',review)
+        with self.assertRaises(c.SetupError): unified.build_semantics(c,obj,'json','Customer Node',ai.GROUP,review)
 
     def test_incomplete_shadow_node_has_fixed_error(self):
         obj=c.parse_config(SHADOW.replace('socks5, 192.0.2.10, 1080, password=CUSTOMER_SECRET_NEVER_STDOUT','socks5').encode(),'shadowrocket')
@@ -84,11 +84,11 @@ class UnifiedPolicy(unittest.TestCase):
             self.build(obj)
 
     def test_managed_ai_group_can_migrate_to_new_explicit_node(self):
-        old, _ = ai.semantic_candidate(c, BASE, 'json', 'Customer Node', 'AI-ONLY', ai.catalog(c))
+        old, _ = ai.semantic_candidate(c, BASE, 'json', 'Customer Node', ai.GROUP, ai.catalog(c))
         old['proxies'].append({'name':'New Node','type':'http','server':'192.0.2.90','port':8080})
-        result = unified.build_semantics(c, old, 'json', 'New Node', 'AI-ONLY')
+        result = unified.build_semantics(c, old, 'json', 'New Node', ai.GROUP)
         self.assertEqual(result['proxy-groups'][-1]['proxies'], ['New Node'])
-        self.assertEqual(result['rules'][-1], 'MATCH,AI-ONLY')
+        self.assertEqual(result['rules'][-1], 'MATCH,' + ai.GROUP)
         self.assertEqual(result['proxies'][0], old['proxies'][0])
 
     def test_ipv6_literal_node_requires_review(self):
@@ -124,7 +124,7 @@ class UnifiedPolicy(unittest.TestCase):
                     self.assertFalse(actual['dns']['ipv6'])
                 else:
                     self.assertIn('ipv6 = false', actual['general'])
-                    self.assertEqual(actual['rule'][-1], 'FINAL,AI-ONLY')
+                    self.assertEqual(actual['rule'][-1], 'FINAL,' + ai.GROUP)
                 self.assertEqual(unified.audit(c, raw, candidate.read_bytes(), fmt, 'Customer Node')['status'], 'static_policy_matches')
                 self.assertTrue((output / 'plan/diff.private.txt').exists())
 

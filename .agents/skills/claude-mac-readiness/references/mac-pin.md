@@ -1,6 +1,6 @@
 # Mac｜退出 Clash 后自动退出 Claude
 
-**0.22 起启用前必读 [日常换节点与路径核验](exit-path.md)**。先向客户说明并确认本机控制接口的读权限、端口、出口检测和回退方式。新开接口须另获授权并追加 --controller-port，无法验证时不启用。日常使用规则模式，只切 KIT-DAILY 或约定的日常组。全局、直连或订阅覆盖时会暂停受控流量。旧计划先迁移。
+**0.22 起启用前必读 [日常换节点与路径核验](exit-path.md)**。先向客户说明并确认本机控制接口的读权限、端口、出口检测和回退方式。新开接口须另获授权并追加 --controller-port，无法验证时不启用。日常使用规则模式，只切 `🌍 日常上网【可切换】` 或约定的日常组。全局、直连或订阅覆盖时会暂停受控流量。旧计划先迁移。
 
 ## 什么时候询问
 
@@ -25,7 +25,7 @@
 核对程序来源和签名。--mac-clash 取 Clash 或 Mihomo 客户端 .app/Contents/MacOS 下正在使用的主可执行文件，不选核心或 Helper。--desktop 取 Claude.app/Contents/MacOS/Claude。--cli 只选择原生 claude 或其解析后的版本文件。npm 的 cli.js 不能作为进程目标，不能改成 node。缺少已批准的入口就省略对应参数。客户不授权自动退出时去掉 --desktop、--cli 和 --allow-close-claude，仅保留已批准的网络入口。不要附带 --barrier、--helper 或 --network-only。
 
 ```text
-<PYTHON> -B <TOOL> exit-lock-plan --config <已验收基础文件> --group AI-ONLY --expected-ip-file <已确认出口单行文件> --mac-clash <Clash主程序> --desktop <Claude主程序> --cli <原生CLI> --mac-pin-port 17899 --browser-proxy-port <实际HTTP或mixed端口> --notify --login-template macos --out <新私有目录>
+<PYTHON> -B <TOOL> exit-lock-plan --config <已验收基础文件> --group "🤖 其他 AI【固定】" --expected-ip-file <已确认出口单行文件> --mac-clash <Clash主程序> --desktop <Claude主程序> --cli <原生CLI> --mac-pin-port 17899 --browser-proxy-port <实际HTTP或mixed端口> --notify --login-template macos --out <新私有目录>
 ```
 
 模板只指定获批的选项。核对端口冲突。17896 用于回环保护服务，17897 用于固定出站，17898 是网页入口，17899 供可选 CLI 显式代理。可分别用 --gate-port、--uplink-port、--web-port、--mac-pin-port 修改。仅需程序自动退出时省略 --mac-pin-port 与 --browser-proxy-port。输出 before.private、locked.yaml、plan.private.json、可选扩展和任务模板，记录 plan_sha256。原配置不覆盖。只生成不代表已安装。

@@ -27,7 +27,7 @@
 示例中的 TOOL 是本平台 scripts/claude_setup.py，所有路径按平台安全传参。Windows 模板改用 windows，不传 Mac Helper。Mac 如有多项网络 Helper，逐个重复 --helper。仅选桌面端或 CLI 时去掉另一项。只有明确选择专用资料时才传 --browser-proxy-port，值须是原配置的实际 HTTP 或 mixed 端口。纯网页方案省略程序与 --barrier。只选应用规则、无自动退出时加 --network-only。未授权通知或登录常驻就去掉相应参数。
 
 ```text
-<PYTHON> -B <TOOL> exit-lock-plan --config <基础文件> --group AI-ONLY --expected-ip-file <私有单行IP文件> --desktop <桌面程序> --cli <原生CLI> --helper <Mac网络Helper> --barrier --browser-proxy-port <本机HTTP端口> --notify --login-template macos --out <新私有目录>
+<PYTHON> -B <TOOL> exit-lock-plan --config <基础文件> --group "🤖 其他 AI【固定】" --expected-ip-file <私有单行IP文件> --desktop <桌面程序> --cli <原生CLI> --helper <Mac网络Helper> --barrier --browser-proxy-port <本机HTTP端口> --notify --login-template macos --out <新私有目录>
 ```
 
 该命令只离线生成。检查 before.private 与原文件一致。locked.yaml 仅在原方案前置保护域名，并增加本机回环入口和验证信息。默认 17896 为校验服务，17897 为固定节点出站，17898 为可选网页入口；如有冲突用 --gate-port、--uplink-port 和 --web-port 规划空闲端口。保护 claude.ai、claude.com、anthropic.com、clau.de、claudeusercontent.com、claudemcpcontent.com 及子域，限制为 HTTPS CONNECT 443，拒绝这些目标的 UDP。检查实际合并后未被覆盖。plan.private.json、扩展、IP、备份及节点配置只留在客户机。私下保存 plan_sha256、firewall_sha256、文件路径、实际任务和防火墙组名、扩展资料及安装前的设置。不能以重新计算被改文件的摘要替代原授权。

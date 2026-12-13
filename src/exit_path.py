@@ -9,7 +9,7 @@ import claude_group
 import unified_policy
 
 LOCAL = '127.0.0.1'
-DAILY = 'KIT-DAILY'
+DAILY = '🌍 日常上网【可切换】'
 LIMIT = 4 * 1024 * 1024
 
 

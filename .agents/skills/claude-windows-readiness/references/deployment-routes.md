@@ -42,7 +42,7 @@ proxies:
     dialer-proxy: <你的中转或自建梯节点名>
 ```
 
-再将 `AI-ONLY-Claude` / `AI-ONLY` 指向 `静态住宅出口`，并核对三段（本机→跳板→落地→目标）的 DNS、IPv4-only、UDP 策略与失败不回落 `DIRECT`。
+再将 `🔒 Claude 专属【固定】` / `🤖 其他 AI【固定】` 指向 `静态住宅出口`，并核对三段（本机→跳板→落地→目标）的 DNS、IPv4-only、UDP 策略与失败不回落 `DIRECT`。
 
 > **⚠️ 自动化脚本边界提醒（人工专项审查）**：本包底层脚本 `scripts/ai_routing.py` 为防止多跳链路引入隐性回落或解析偏差，会按客户端格式主动拦截链式节点并返回 `AI_NODE_CHAIN_REVIEW_REQUIRED`：
 > - **Mihomo / Clash 配置**：节点定义含 `dialer-proxy`、`detour` 或 `proxy-chain` 时拦截；

@@ -119,6 +119,8 @@ def coverage(c, obj, fmt, node, group, summary=None):
     """Per-target static checks for customer reports, never runtime claims."""
     from readiness_lifecycle import item
     import ai_routing as ai
+    import claude_group
+    derived = claude_group.name(group)
     valid_layout = True
     try:
         ai.layout(c, obj, fmt, node, group, permit_group=True)
@@ -129,7 +131,7 @@ def coverage(c, obj, fmt, node, group, summary=None):
             summary.get(key) == 0 for key in
             ('duplicate_names', 'cyclic_groups', 'rules_after_catchall', 'unknown_references'))
     key = 'rule' if fmt == 'shadowrocket' else 'rules'
-    expected = guarded_rules(fmt, group + '-Claude')
+    expected = guarded_rules(fmt, derived)
     rules = obj.get(key, [])
     if not isinstance(rules, list):
         rules = []
@@ -140,10 +142,10 @@ def coverage(c, obj, fmt, node, group, summary=None):
         binding = all([entry.replace(' ', '') for entry in groups
                        if entry.split('=', 1)[0].strip() == name] ==
                       [(name + '=select,' + node).replace(' ', '')]
-                      for name in (group, group + '-Claude'))
+                      for name in (group, derived))
     else:
         binding = all([entry for entry in groups if isinstance(entry, dict) and entry.get('name') == name]
-                      == [ai.expected_group(node, name)] for name in (group, group + '-Claude'))
+                      == [ai.expected_group(node, name)] for name in (group, derived))
     prefix = rules[:len(expected)] == expected
     rows = []
     for index, (kind, value) in enumerate(matches()):

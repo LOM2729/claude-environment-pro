@@ -19,7 +19,7 @@ import sys
 import tempfile
 from types import SimpleNamespace
 
-VERSION = '0.22.0'
+VERSION = '0.23.0'
 FEATURE_MODULES = ('intake_flow', 'browser_webrtc', 'skill_updates', 'scoped_cleanup',
                    'native_client', 'system_guard', 'remote_setup', 'exit_lock')
 FEATURE_SUPPORT = {
@@ -970,12 +970,13 @@ def main(argv=None):
     v.add_argument('--target', required=True)
     v.add_argument('--exported-readback', action='store_true')
     v.add_argument('--output')
+    import ai_routing
     for name in ('ai-route', 'ai-audit'):
         a = sub.add_parser(name, help='Prepare or audit private AI-only routing; never apply')
         a.add_argument('--config', required=True)
         a.add_argument('--format', choices=('auto', 'json', 'yaml', 'shadowrocket'), default='auto')
         a.add_argument('--node', required=True, help='Existing concrete proxy name, not a selector or DIRECT')
-        a.add_argument('--group', default='AI-ONLY')
+        a.add_argument('--group', default=ai_routing.GROUP)
         a.add_argument('--policy', choices=('domestic-v4', 'unified-v4', 'ai-only'), default='domestic-v4')
         a.add_argument('--direct-review')
         a.add_argument('--app-node-reference', help='Explicit native UI node metadata for a Shadowrocket app-local reference; no credentials or runtime proof')
@@ -1016,7 +1017,7 @@ def main(argv=None):
         if command == 'baseline':
             lc.add_argument('--ai-original', required=True)
             lc.add_argument('--node', required=True)
-            lc.add_argument('--group', default='AI-ONLY')
+            lc.add_argument('--group', default=ai_routing.GROUP)
             lc.add_argument('--policy', choices=('domestic-v4', 'unified-v4', 'ai-only'), default='domestic-v4')
             lc.add_argument('--direct-review')
             lc.add_argument('--reconcile-existing', action='store_true')
@@ -1066,7 +1067,7 @@ def main(argv=None):
     tc.add_argument('--config', required=True)
     tc.add_argument('--format', default='auto', choices=('auto', 'json', 'yaml', 'shadowrocket'))
     tc.add_argument('--node', required=True)
-    tc.add_argument('--group', default='AI-ONLY')
+    tc.add_argument('--group', default=ai_routing.GROUP)
     tc.add_argument('--app-node-reference', help='Same explicit app-local node metadata used for the offline candidate')
     tc.add_argument('--out', required=True)
     import config_recovery
