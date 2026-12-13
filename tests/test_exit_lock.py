@@ -30,7 +30,7 @@ class LockTests(unittest.TestCase):
         self.cfg = self.root/'source.json'
         self.src = domestic.build_semantics(c,copy.deepcopy(BASE),'json','Customer Node','AI-ONLY')
         self.cfg.write_bytes(c.encode(self.src))
-        self.cmd = ['exit-lock-plan','--config',self.cfg,'--out',self.out,'--expected-ip-file',self.ip,
+        self.cmd = ['exit-lock-plan','--controller-port','19555','--config',self.cfg,'--out',self.out,'--expected-ip-file',self.ip,
                     '--cli',self.cli]
 
     def call(self, args, code=0):
@@ -48,7 +48,7 @@ class LockTests(unittest.TestCase):
         candidate=c.parse_config((self.out/'locked.yaml').read_bytes(),'yaml')
         self.assertEqual(candidate['listeners'][-1]['proxy'],'Customer Node')
         self.assertEqual(candidate['listeners'][-1]['listen'],'127.0.0.1')
-        self.assertEqual(candidate['rules'][len(lock.DOMAINS)*3:],self.src['rules'])
+        self.assertEqual(candidate['rules'][1+len(lock.DOMAINS)*3:],self.src['rules'])
         self.assertEqual(candidate['proxy-groups'],self.src['proxy-groups'])
         plan=self.out/'plan.private.json'
         data=json.loads(plan.read_text())

@@ -1,5 +1,7 @@
 # Claude 固定出口保护与卸载
 
+**0.22 起启用前必读 [日常换节点与路径核验](exit-path.md)**。先向客户说明并确认本机控制接口的读权限、端口、出口检测和回退方式。新开接口须另获授权并追加 --controller-port，无法验证时不启用。日常使用规则模式，只切 KIT-DAILY 或约定的日常组。全局、直连或订阅覆盖时会暂停受控流量。旧计划先迁移。
+
 ## 交付时先问一次
 
 仅在完整环境配置已验收、指定节点有经核实的固定公网 IPv4、且使用兼容的 Clash/Mihomo 时询问。不要为了询问而检测新站点。只读、排障、复审或只处理离线材料时不触发。已明确拒绝则跳过。
@@ -12,7 +14,7 @@
 
 1. **应用出站限制独立于 Clash**。Windows 用现有 Defender 防火墙的持久规则，Mac 用已授权的 Little Snitch 应用过滤器，两者只拒绝指定可执行文件的非回环 IPv4 / IPv6 出站。保留本地代理与本地回调。程序必须通过本机显式代理工作；仅 TUN 可能被这些规则拦住。不要修改系统默认出站动作、全局 hosts、系统 DNS 或封锁共享的 Node、Terminal、IDE、浏览器、Python 和 Clash。禁止用全机断网脚本替代。
 2. **网页限专用资料**。只在客户为 Claude 新建并单独批准的 Chrome / Edge 普通资料加载专用扩展。扩展有代理权限，保护域名经专用回环端口，其他非本地网站经已批准的普通 Clash HTTP 端口。两者均无直连候选。因此退出 Clash 后这个专用资料里的其他外网站点也可能不可用。不能装在日常资料。无痕、其他资料、Safari、禁用扩展和策略覆盖不在范围。退出 Clash 可能直接显示浏览器的代理错误页。
-3. **固定 IP 与通知**。固定出口必须是客户已确认的实际公网 IPv4，不可用入口 IP、节点名或未知探测值代替。检测与转发共用该静态节点。仅向 https://www.cloudflare.com/cdn-cgi/trace 发送无账号凭据的 HTTPS 检查，对方可见出口 IP。活跃时每轮约 15 秒、闲置约 90 秒、失败后约 10 秒再查，超时 6 秒。新连接上次成功已满 3 秒时先复查。每约 5 秒本地检查端口。结果异常断开已有隧道。只有阻断期间每约 3 秒检查已授权进程。可选本地通知只在异常、恢复时触发，同类 90 秒内不重复。浏览器可见页约 5 秒检查本机状态。后台仅用普通用户权限，不启动 Claude、不开终端窗口、不自动切换节点。
+3. **固定 IP 与通知**。固定出口必须是客户已确认的实际公网 IPv4，不可用入口 IP、节点名或未知探测值代替。检测与转发共用该静态节点。仅向 https://www.cloudflare.com/cdn-cgi/trace 发送无账号凭据的 HTTPS 检查，对方可见出口 IP。活跃时每轮约 15 秒、闲置约 90 秒、失败后约 10 秒再查，超时 6 秒。新连接前先复查，并发可合并。每约 5 秒本地检查端口。结果异常断开已有隧道。只有阻断期间每约 3 秒检查已授权进程。可选本地通知只在异常、恢复时触发，同类 90 秒内不重复。浏览器可见页约 5 秒检查本机状态。后台仅用普通用户权限，不启动 Claude、不开终端窗口、不自动切换节点。
 4. **边界**。IP 采样有时间窗口，不能保证按目的地变出口的节点。断线时防直连依靠独立应用规则与专用资料的代理约束。不是进程扫描的速度保证。旧连接、直接 IP、别的本地中转、全局模式、虚拟机、WSL、远端、插件、Cowork、未覆盖 Helper、应用升级换路径均需另验。没有逐端读回与实测就标未验证，不能说已全面生效。
 
 ## 准备独立方案
@@ -24,10 +26,19 @@
 示例中的 TOOL 是本平台 scripts/claude_setup.py，所有路径按平台安全传参。Windows 模板改用 windows，不传 Mac Helper。Mac 如有多项网络 Helper，逐个重复 --helper。仅选桌面端或 CLI 时去掉另一项。只有明确选择专用资料时才传 --browser-proxy-port，值须是原配置的实际 HTTP 或 mixed 端口。纯网页方案省略程序与 --barrier。只选应用规则、无自动退出时加 --network-only。未授权通知或登录常驻就去掉相应参数。
 
 ```text
-<PYTHON> -B <TOOL> exit-lock-plan --config <基础文件> --group AI-ONLY --expected-ip-file <私有单行IP文件> --desktop <桌面程序> --cli <原生CLI> --helper <Mac网络Helper> --barrier --browser-proxy-port <本机HTTP端口> --notify --login-template macos --out <新私有目录>
+<PYTHON> -B <TOOL> exit-lock-plan --config <基础文件> --group AI-ONLY --expected-ip-file <私有单行IP文件> --desktop <桌面程序> --cli <原生CLI> --cli-port 17899 --barrier --browser-proxy-port <本机HTTP端口> --notify --login-template windows --out <新私有目录>
 ```
 
-该命令只离线生成。检查 before.private 与原文件一致。locked.yaml 仅在原方案前置保护域名，并增加本机回环入口和验证信息。默认 17896 为校验服务，17897 为固定节点出站，17898 为可选网页入口；如有冲突用 --gate-port、--uplink-port 和 --web-port 规划空闲端口。保护 claude.ai、claude.com、anthropic.com、clau.de、claudeusercontent.com、claudemcpcontent.com 及子域，限制为 HTTPS CONNECT 443，拒绝这些目标的 UDP。检查实际合并后未被覆盖。plan.private.json、扩展、IP、备份及节点配置只留在客户机。私下保存 plan_sha256、firewall_sha256、文件路径、实际任务和防火墙组名、扩展资料及安装前的设置。不能以重新计算被改文件的摘要替代原授权。
+该命令只离线生成。检查 before.private 与原文件一致。locked.yaml 在原方案前置保护标记和域名，可分离日常手选组，并增加本机回环入口和验证信息。默认 17896 为校验服务，17897 为固定节点出站，17898 为可选网页入口；如有冲突用 --gate-port、--uplink-port 和 --web-port 规划空闲端口。保护 claude.ai、claude.com、anthropic.com、clau.de、claudeusercontent.com、claudemcpcontent.com 等及子域，限制为 HTTPS CONNECT 443，拒绝这些目标的 UDP。检查实际合并后未被覆盖。plan.private.json、扩展、IP、备份及节点配置只留在客户机。私下保存 plan_sha256、firewall_sha256、文件路径、实际任务和防火墙组名、扩展资料及安装前的设置。不能以重新计算被改文件的摘要替代原授权。
+
+### 可选 Claude Code 专用入口
+
+传 --cli-port 才使用本项。用下列命令离线合并代理字段。冲突时不得强行覆盖。仅对客户已批准的用户级 settings.json，按 [精确恢复](recovery-and-acceptance.md) 独立审阅、备份、写入、读回。回环端口只接受指定站点，CLI 子进程也可能继承代理，第三方站点可能不可用。保留最初回执供卸载。未确认的项不动。
+
+```text
+<PYTHON> -B <TOOL> mac-pin-plan --config <locked.yaml> --lock-plan <plan.private.json> --lock-sha256 <plan_sha256> --code-settings <原用户设置副本> --out <新CLI私有目录>
+<PYTHON> -B <TOOL> mac-pin-check --plan <mac-pin.json> --sha256 <CLI计划摘要> --config <实际配置副本> --code-settings <实际用户设置>
+```
 
 ## 按范围启用
 

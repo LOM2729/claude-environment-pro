@@ -10,14 +10,14 @@ import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-EXTRA_RUNTIME = ('mac_watch.py', 'mac_pin.py', 'exit_barrier.py', 'exit_lock_task.ps1', 'exit_lock_firewall.ps1', 'exit_lock_proxy.js', 'exit_lock.py', 'exit_lock_check.js', 'exit_lock_gate.js', 'exit_lock_gate.css',
+EXTRA_RUNTIME = ('exit_path.py', 'mac_watch.py', 'mac_pin.py', 'exit_barrier.py', 'exit_lock_task.ps1', 'exit_lock_firewall.ps1', 'exit_lock_proxy.js', 'exit_lock.py', 'exit_lock_check.js', 'exit_lock_gate.js', 'exit_lock_gate.css',
                  'exit_lock_blocked.html', 'intake_flow.py', 'browser_webrtc.py', 'browser_webrtc.html', 'skill_updates.py',
                  'scoped_cleanup.py', 'windows_cleanup.py', 'native_client.py', 'system_guard.py',
                  'system_guard_windows.ps1', 'remote_setup.py', 'guard_handoff.py')
 COMMON_REFS = ('guardian-integration.md', 'timezone-policy.md', 'deployment-routes.md', 'account-preparation.md', 'incident-and-cleanup.md', 'billing-checks.md', 'change-confirmation.md', 'customer-setup.md',
                'evidence-sources.md', 'execution-paths.md', 'guided-workflow.md',
                'locale-and-language.md', 'proxy-import.md', 'score-check.md', 'automation.md', 'automatic-configuration.md', 'ai-dedicated-routing.md', 'lifecycle-checks.md', 'recovery-and-acceptance.md', 'workflow-progress.md', 'report-dashboard.md', 'five-step-setup.md', 'unified-ipv4.md', 'domestic-video-udp.md', 'shadowrocket-domestic.md', 'service-routing-checks.md', 'tutorial-coverage.md', 'connection-reuse.md')
-COMMON_REFS += ('exit-lock.md', 'browser-cleanup.md', 'client-cleanup.md', 'workflow-methods.md', 'source-index.md', 'execution-capabilities.md', 'mobile-guidance.md', 'trace-and-illegal-cleanup.md', 'anti-ban-guide.md')
+COMMON_REFS += ('exit-path.md', 'exit-lock.md', 'browser-cleanup.md', 'client-cleanup.md', 'workflow-methods.md', 'source-index.md', 'execution-capabilities.md', 'mobile-guidance.md', 'trace-and-illegal-cleanup.md', 'anti-ban-guide.md')
 ROOT_FILES = ('固定出口保护-绑定换绑卸载.txt', '点我先看-3分钟上手指南.txt', 'START-HERE.md', '启动提示词.txt', '自动配置启动提示词.txt', '国产AI工具通用提示词.txt', 'AGENTS.md', 'README.md', 'LICENSE', 'requirements.txt',
               'VERSION', '客户配置/放置说明.txt', '交付记录/记录说明.txt', 'docs/assets/wechat-qr.jpg')
 BINARY_SUFFIXES = {'.jpg', '.jpeg', '.png', '.webp', '.ico', '.icns'}
@@ -88,7 +88,7 @@ def build():
             shutil.copyfile(ROOT / relative, target)
         info = {'name': 'Claude 环境检测', 'version': version,
                 'repository': 'https://github.com/LOM2729/claude-environment-pro',
-                'capabilities': ['mac_clash_quit_watch', 'mac_scoped_proxy_pin', 'opt_in_claude_app_barrier', 'opt_in_claude_exit_lock', 'offline_binary_status_dashboard', 'bound_workflow_checkpoint_and_resume', 'mode_aware_customer_reports', 'scoped_config_file_recovery', 'per_event_lifecycle_acceptance', 'baseline_drift_review', 'opt_in_network_probes', 'fresh_preflight_and_opt_in_launch', 'ai_proxy_only_candidate_and_audit', 'codex_batch_configuration_workflow', 'local_metadata_collection', 'offline_reports', 'private_config_diff', 'content_readback_verification', 'task_specific_offline_intake', 'browser_profile_webrtc_probe', 'pinned_skill_update_comparison', 'scoped_mac_data_quarantine', 'native_clash_rules_adapter', 'opt_in_native_system_guard', 'reviewed_linux_remote_deployment'],
+                'capabilities': ['pinned_exit_path_verification', 'mac_clash_quit_watch', 'mac_scoped_proxy_pin', 'opt_in_claude_app_barrier', 'opt_in_claude_exit_lock', 'offline_binary_status_dashboard', 'bound_workflow_checkpoint_and_resume', 'mode_aware_customer_reports', 'scoped_config_file_recovery', 'per_event_lifecycle_acceptance', 'baseline_drift_review', 'opt_in_network_probes', 'fresh_preflight_and_opt_in_launch', 'ai_proxy_only_candidate_and_audit', 'codex_batch_configuration_workflow', 'local_metadata_collection', 'offline_reports', 'private_config_diff', 'content_readback_verification', 'task_specific_offline_intake', 'browser_profile_webrtc_probe', 'pinned_skill_update_comparison', 'scoped_mac_data_quarantine', 'native_clash_rules_adapter', 'opt_in_native_system_guard', 'reviewed_linux_remote_deployment'],
                 'system_config_apply': 'explicit_reviewed_guard_or_remote_plan_only',
                 'default_system_changes': False, 'native_acceptance': 'not_run', 'active_network_probes': 'explicit_plan_and_opt_in_only',
                 'text_config_apply': 'explicit_exact_plan_only_no_client_reload',

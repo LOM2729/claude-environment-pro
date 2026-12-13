@@ -26,7 +26,7 @@ def register(sub):
     p.add_argument('--code-settings', required=True)
 
 
-def add_listener(c, profile, port, outbound):
+def reserve_port(c, profile, port):
     c.require(type(port) is int and 1024 <= port <= 65535, 'MAC_PIN_PORT_INVALID')
     c.require(not profile.get('authentication'), 'MAC_PIN_AUTHENTICATED_CORE_REVIEW')
     for key in ('mixed-port', 'port', 'socks-port', 'redir-port', 'tproxy-port'):
@@ -34,8 +34,6 @@ def add_listener(c, profile, port, outbound):
     listeners = profile.setdefault('listeners', [])
     c.require(all(x.get('name') != LISTENER and str(x.get('port')) != str(port) for x in listeners),
               'MAC_PIN_LISTENER_CONFLICT')
-    listeners.append({'name': LISTENER, 'type': 'http', 'listen': LOOPBACK,
-                      'port': port, 'proxy': outbound})
 
 
 def code_candidate(c, raw, endpoint):
@@ -64,10 +62,9 @@ def prepare(c, args):
     c.require(type(port) is int and 1024 <= port <= 65535 and lock['candidate'] == c.sha(source),
               'MAC_PIN_LOCK_MISMATCH')
     cfg = c.parse_config(source,'json')
-    expected = {'name': LISTENER, 'type': 'http', 'listen': LOOPBACK,
-                'port': port, 'proxy': exit_lock.GATE}
-    c.require([entry for entry in cfg['listeners'] if entry.get('port')==port]==[expected],
-              'MAC_PIN_MISSING_BOUND_LISTENER')
+    c.require(lock['schema'] == exit_lock.SCHEMA and lock.get('path') and
+              not any(str(entry.get('port')) == str(port) for entry in cfg['listeners']),
+              'MAC_PIN_REQUIRES_GUARD_PORT')
     raw = c.read_bytes(args.code_settings)
     candidate = code_candidate(c,raw,'http://127.0.0.1:' + str(port))
     c.require(len(candidate) <= c.MAX_FILE, 'MAC_PIN_TOO_LARGE')

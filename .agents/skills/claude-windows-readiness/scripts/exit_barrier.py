@@ -35,7 +35,7 @@ def scoped_paths(c, apps, helpers):
     return paths
 
 
-def web_listener(c, profile, plan, port, regular, gate):
+def reserve_web(c, profile, plan, port, regular):
     c.require(type(port) is int and 1024 <= port <= 65535
               and type(regular) is int and 1024 <= regular <= 65535 and regular != port
               and regular in [profile.get('mixed-port'), profile.get('port')], 'LOCK_WEB_LOCAL_PORT_REQUIRED')
@@ -44,9 +44,7 @@ def web_listener(c, profile, plan, port, regular, gate):
     c.require(port != plan['gate'] and regular not in (plan['gate'], plan['uplink']) and
               all(x.get('name') != WEB and int(x['port']) != port for x in profile['listeners']),
               'LOCK_PORT_CONFLICT')
-    # A restricted, local-only browser entry. The existing gate accepts only listed names on 443.
-    profile['listeners'].append({'name':WEB, 'listen':'127.0.0.1', 'type':'http',
-                                 'port':port, 'users':[], 'proxy':gate})
+    # Bind in the guard process, so a profile reload cannot take over this port.
     plan.update(web=port, ordinary=regular)
 
 
@@ -86,7 +84,7 @@ def read_plan(c, path, pin):
     c.require(re.fullmatch('[0-9a-f]{64}',pin) and secrets.compare_digest(c.sha(data),pin),
               'LOCK_PLAN_CHANGED')
     plan = c.load_json(data)
-    c.require(plan['schema'] == 'claude-exit-lock/1', 'LOCK_INVALID_PLAN')
+    c.require(plan['schema'] in ('claude-exit-lock/1','claude-exit-lock/2'), 'LOCK_INVALID_PLAN')
     return plan
 
 

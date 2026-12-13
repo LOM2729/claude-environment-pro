@@ -53,6 +53,7 @@ description: Guide Claude setup and use on macOS. Route from the user's current 
 | 用户需求 | 先读哪个文档 | 关键边界 |
 | --- | --- | --- |
 | **固定出口／退出 Clash 后关闭 Claude／换绑／卸载** | [Mac 自动退出](references/mac-pin.md) | 验收后先问是否绑定。默认不做防火墙；仅已安装旧版的客户按旧方案核对及卸载。 |
+| **日常切换节点、全局模式、配置被换或出口核对** | [分组与路径验证](references/exit-path.md) | 固定出口保护必读。客户换日常节点只动日常组，换绑 Claude 需明确确认。 |
 | **首次／完整配置** | [五步流程](references/five-step-setup.md) | 走默认快速路径（一次确认 → 执行 → 先网后端实测），不并读全部参考 |
 | **连接／登录排障** | [macOS 检查](references/mac-checks.md)；涉及分流或报错再读 [事故处理](references/incident-and-cleanup.md) | 疑似环境变量覆盖可用 [脱敏检查](scripts/check-env.zsh)（仅看键名／是否存在） |
 | **小火箭局部补规则** | [专属组增补与优先级复核](references/shadowrocket-domestic.md#已有小火箭配置的局部增补) | 只查连接复用读 [连接设置](references/connection-reuse.md)，只查 IPv6 读 [接口 IPv6](references/unified-ipv4.md#macos) |

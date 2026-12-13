@@ -95,9 +95,12 @@ class Relay(unittest.IsolatedAsyncioTestCase):
         data = lock.overlay(c,base,ai.GROUP,self.gate,uplink,self.policy['incoming'],self.policy['outgoing'])
         web = available_mixed_port()
         self.policy['gate'] = self.gate
-        lock.barrier.web_listener(c,data,self.policy,web,mixed,lock.GATE)
         mac_port=available_mixed_port()
-        lock.mac_pin.add_listener(c,data,mac_port,lock.GATE)
+        async def client(r,w):
+            await self.guard.accept(r,w,pinned_client=True)
+        for p in (web,mac_port):
+            server=await asyncio.start_server(client,lock.LOCAL,p)
+            self.addAsyncCleanup(self.shutdown,server)
         with tempfile.TemporaryDirectory() as d:
             path = Path(d)/'test.yaml'
             path.write_bytes(c.encode(data))
@@ -137,10 +140,9 @@ class Relay(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(len(self.calls),3)
                 proc.terminate()
                 await asyncio.wait_for(proc.wait(), 5)
-                with self.assertRaises(OSError):
-                    await asyncio.open_connection(lock.LOCAL,web)
-                with self.assertRaises(OSError):
-                    await asyncio.open_connection(lock.LOCAL,mac_port)
+                for p in (web,mac_port):
+                    r,w=await self.connect(p,auth=False)
+                    self.assertIn(b'403',await r.readline())
             finally:
                 if proc.returncode is None:
                     proc.terminate()

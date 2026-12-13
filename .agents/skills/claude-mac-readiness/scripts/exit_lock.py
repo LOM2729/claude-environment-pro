@@ -1,5 +1,6 @@
 """Opt-in, per-customer Claude IP lock. No controller writes or app launch."""
 import asyncio
+from contextlib import AsyncExitStack
 import base64
 import copy
 import hashlib
@@ -18,18 +19,22 @@ import time
 
 import ai_routing
 import exit_barrier as barrier
+import exit_path
 import mac_pin
 import mac_watch
 import claude_group
 
 COMMANDS = ('exit-lock-plan', 'exit-lock-run', 'exit-lock-service', 'mac-pin-plan', 'mac-pin-check')
 MUTATING_COMMANDS = ('exit-lock-run', 'exit-lock-service')
-SCHEMA = 'claude-exit-lock/1'
+SCHEMA = 'claude-exit-lock/2'
 GATE = 'KIT-CLAUDE-LOCK'
 INBOUND = 'KIT-CLAUDE-UPLINK'
 LOCAL = '127.0.0.1'
 TRACE = 'www.cloudflare.com'
-DOMAINS = sorted(claude_group.SUFFIXES | {'clau.de'})
+DOMAINS = sorted(claude_group.SUFFIXES | {
+    'clau.de', 'claude.app', 'claude.dev', 'claude.new', 'claude.site',
+    'claudemcpclient.com', 'claudepages.dev',
+})
 INTERVAL, TIMEOUT, MAX_AGE = 15, 6, 23
 
 
@@ -37,10 +42,12 @@ def register_commands(sub):
     mac_pin.register(sub)
     p = sub.add_parser(COMMANDS[0], help='Offline: prepare an opt-in Mihomo IP lock in a NEW private directory')
     p.add_argument('--config', required=True)
+    p.add_argument('--controller-port',type=int,help='Explicit opt-in for a private loopback Mihomo controller')
+    p.add_argument('--daily-group',help='Existing audited daily select group, separate from Claude')
     p.add_argument('--group', default=ai_routing.GROUP)
     p.add_argument('--expected-ip-file', required=True)
     p.add_argument('--mac-clash', help='macOS Clash GUI executable. Block and request Claude exit if it quits')
-    p.add_argument('--mac-pin-port', type=int, help='Optional Claude Code loopback listener via the locked gate')
+    p.add_argument('--mac-pin-port','--cli-port', type=int, help='Claude Code port owned by the guard')
     p.add_argument('--gate-port', type=int, default=17896)
     p.add_argument('--uplink-port', type=int, default=17897)
     p.add_argument('--desktop', help='Verified exact Claude Desktop executable')
@@ -84,7 +91,7 @@ def ports(c, gate, upstream):
               and gate != upstream, 'LOCK_PORTS_INVALID')
 
 
-def overlay(c, base, group, gate, uplink, incoming, outgoing):
+def overlay(c, base, group, gate, uplink, incoming, outgoing, daily=None):
     """Wrap only first-party domains. Never include broad shared targets like GitHub."""
     ports(c, gate, uplink)
     c.require(base.get('mode', 'rule') == 'rule' and isinstance(base.get('rules'), list)
@@ -117,6 +124,7 @@ def overlay(c, base, group, gate, uplink, incoming, outgoing):
     block = claude_group.guarded_rules(ai_routing.catalog(c), 'yaml', group)
     c.require(base['rules'][:len(block)] == block, 'LOCK_VERIFY_DOMESTIC_V4_FIRST')
     result = copy.deepcopy(base)
+    exit_path.daily_selector(c, result, group, node, daily)
     # Explicit outbound is critical: the trace host must never follow default/global routing.
     result.setdefault('listeners', []).append({
         'name': INBOUND, 'type': 'http', 'listen': LOCAL, 'port': uplink, 'proxy': node,
@@ -164,16 +172,19 @@ def prepare(c, args):
     fmt = c.config_format(args.config, 'auto')
     c.require(fmt in ('json', 'yaml'), 'LOCK_MIHOMO_ONLY')
     incoming, outgoing, status = [secrets.token_hex(32) for _ in range(3)]
-    candidate = overlay(c, c.parse_config(source, fmt), args.group, args.gate_port, args.uplink_port,
-                        incoming, outgoing)
+    original = c.parse_config(source, fmt)
+    candidate = overlay(c, original, args.group, args.gate_port, args.uplink_port,
+                        incoming, outgoing, getattr(args,'daily_group',None))
     extra={'login':args.login_template, 'notify':args.notify, 'gate':args.gate_port, 'uplink':args.uplink_port}
+    extra['daily_generated'] = len(candidate['proxy-groups']) > len(original['proxy-groups'])
     if args.browser_proxy_port is not None:
-        barrier.web_listener(c,candidate,extra,args.web_port,args.browser_proxy_port,GATE)
+        barrier.reserve_web(c,candidate,extra,args.web_port,args.browser_proxy_port)
     if getattr(args, 'mac_pin_port', None) is not None:
-        c.require(sys.platform == 'darwin' and not args.barrier and args.mac_pin_port != args.gate_port,
-                  'MAC_PIN_MAC_ONLY_OR_PORT_CONFLICT')
-        mac_pin.add_listener(c, candidate, args.mac_pin_port, GATE)
+        c.require(args.mac_pin_port not in (args.gate_port, extra.get('web')), 'LOCK_PORT_CONFLICT')
+        mac_pin.reserve_port(c, candidate, args.mac_pin_port)
         extra['mac_pin'] = args.mac_pin_port
+    exit_path.configure(c, candidate, extra, getattr(args,'controller_port',None), GATE, INBOUND)
+    exit_path.validate(c, extra, GATE, INBOUND)
     c.require(not args.helper or args.barrier, 'LOCK_HELPER_REQUIRES_BARRIER')
     # JSON is also a valid YAML document. Re-parse exactly what the user will import.
     raw = c.encode(candidate)
@@ -227,6 +238,9 @@ def prepare(c, args):
     if args.login_template:
         service_template(c, out.resolve(), plan, args.login_template)
     return {'status': 'offline_candidate_only', 'plan_sha256': c.sha(c.encode(plan)),
+            'controller_access':'loopback_read_only_client', 'route_verified':False,
+            'daily_group_generated':plan.get('daily_generated',False),
+            'guard_owned_ports':[plan[k] for k in ('gate','web','mac_pin') if k in plan],
             'mac_gui_watch':bool(plan.get('mac_clash')), 'mac_cli_port':plan.get('mac_pin'),
             'firewall_sha256':plan.get('firewall'), 'dedicated_browser':bool(plan.get('web')),
             'rebind_candidate':bool(args.rebind_from),'process_scope': [a['role'] for a in plan['apps']], 'gate_port': plan['gate'],
@@ -244,7 +258,8 @@ def authorized(c, args):
     c.require(args.allow_network and re.fullmatch('[0-9a-f]{64}',args.sha256) and secrets.compare_digest(c.sha(data), args.sha256),
               'LOCK_REVIEWED_PLAN_AND_NETWORK_CONSENT_REQUIRED')
     plan = c.load_json(data)
-    c.require(plan['schema'] == SCHEMA, 'LOCK_INVALID_PLAN')
+    c.require(plan['schema'] == SCHEMA and isinstance(plan.get('path'),dict), 'LOCK_REBUILD_PLAN_V2_REQUIRED')
+    exit_path.validate(c, plan, GATE, INBOUND)
     ports(c, plan['gate'], plan['uplink'])
     check_ip(c, plan['expected'])
     for key in ('incoming', 'outgoing', 'status'):
@@ -277,6 +292,10 @@ def probe(plan):
     client = http.client.HTTPSConnection(LOCAL, plan['uplink'], timeout=4, context=tls_context())
     try:
         client.set_tunnel(TRACE, 443, {'Proxy-Authorization': basic(plan['outgoing'])})
+        if 'path' in plan:
+            client.connect()
+            if not exit_path.bound_flow(plan,client.sock.getsockname()[1],TRACE):
+                return False
         client.request('GET', '/cdn-cgi/trace', headers={'Connection': 'close', 'Cache-Control': 'no-cache'})
         result = client.getresponse()
         raw = result.read(4097)
@@ -290,7 +309,7 @@ def probe(plan):
 
 def local_notice(event):
     message = ('出口核验已恢复，可以重新打开 Claude。' if event == 'allowed' else
-               'Clash 没有运行，或固定出口核验未通过。Claude 访问已暂停。')
+               '请检查 Clash 规则模式、绑定配置和出口。Claude 保护通道已暂停。')
     try:
         if sys.platform == 'darwin':
             command = ['/usr/bin/osascript','-e','display notification "' + message + '" with title "Claude 固定出口保护"']
@@ -321,6 +340,32 @@ class Guard:
         self.wake = asyncio.Event()
         self.clash = None if plan.get('mac_clash') else True
         self.epoch = 0
+        self.route_ok = 'path' not in plan
+        self.route_checked = 0.0
+
+    def invalidate(self):
+        self.epoch += 1
+        self.route_ok = False
+        self.decide(False)
+        self.wake.set()
+
+    async def inspect_route(self):
+        if 'path' not in self.plan:
+            return True
+        before = self.epoch
+        try:
+            ready = await asyncio.wait_for(asyncio.to_thread(exit_path.current,self.plan,DOMAINS),2)
+        except (OSError,asyncio.TimeoutError):
+            ready = False
+        if self.epoch != before:
+            return False
+        if not ready:
+            if self.route_ok or not self.blocked:
+                self.invalidate()
+            return False
+        self.route_ok = True
+        self.route_checked = time.monotonic()
+        return True
 
     def set_clash(self, alive):
         if self.clash == alive:
@@ -332,6 +377,8 @@ class Guard:
         self.wake.set()
 
     def valid(self):
+        if 'path' in self.plan and (not self.route_ok or time.monotonic()-self.route_checked > 4):
+            return False
         if not self.clash or self.opened is None:
             return False
         elapsed = [time.monotonic() - self.opened[0], time.time() - self.opened[1]]
@@ -351,7 +398,7 @@ class Guard:
         job.add_done_callback(self.notices.discard)
 
     def decide(self, allow):
-        allow = bool(allow and self.clash)
+        allow = bool(allow and self.clash and self.route_ok)
         state = 'allowed' if allow else 'blocked'
         if (self.opened is None and not self.blocked) or self.blocked == allow:
             print('Claude IP lock: ' + state, flush=True)
@@ -361,11 +408,17 @@ class Guard:
         self.opened = (time.monotonic(), time.time()) if allow else None
         if not allow:
             for job in list(self.active):
-                job.cancel()
+                if job is not asyncio.current_task():
+                    job.cancel()
 
-    async def refresh(self, on_demand=False):
+    async def refresh(self, on_demand=False, new_connection=False):
+        requested_at = time.monotonic()
         async with self.checking:
+            if new_connection and (not self.valid() or self.opened[0] >= requested_at):
+                return
             if not self.clash:
+                return
+            if not await self.inspect_route():
                 return
             epoch = self.epoch
             # Coalesce bursts. Do not let failed requests start a probe loop.
@@ -376,6 +429,8 @@ class Guard:
                 good = await asyncio.wait_for(asyncio.to_thread(probe, self.plan), TIMEOUT)
             except Exception:
                 good = False
+            if good and not await self.inspect_route():
+                return
             if epoch == self.epoch:
                 self.decide(good and 0 <= time.time() - start <= TIMEOUT)
 
@@ -404,15 +459,18 @@ class Guard:
         beat = 0
         while True:
             beat += 1
+            if self.clash and 'path' in self.plan:
+                previous = self.route_ok
+                if await self.inspect_route() and not previous:
+                    self.wake.set()
             if self.valid() and (self.plan.get('mac_clash') or beat % 5 == 0):
                 try:
                     _, writer = await asyncio.wait_for(asyncio.open_connection(LOCAL, self.plan['uplink']), 1)
                     writer.close()
                 except (OSError, asyncio.TimeoutError):
-                    self.decide(False)
-                    self.wake.set()
+                    self.invalidate()
             if self.opened and not self.valid():
-                self.decide(False)
+                self.invalidate()
             await asyncio.sleep(1)
 
     async def pump(self, source, dest):
@@ -423,7 +481,7 @@ class Guard:
             dest.write(data)
             await dest.drain()
 
-    async def accept(self, reader, writer):
+    async def accept(self, reader, writer, *, pinned_client=False):
         remote = None
         current = asyncio.current_task()
         jobs = []
@@ -439,12 +497,12 @@ class Guard:
             match = re.fullmatch(r'CONNECT ([A-Za-z0-9.-]{1,253}):443 HTTP/1\.[01]', first)
             auth = [h.partition(':')[2].strip() for h in headers if h.partition(':')[0].lower() == 'proxy-authorization']
             host = match[1].lower().rstrip('.') if match else ''
-            if (not self.valid() or auth != [basic(self.plan['incoming'])]
+            if (not self.valid() or auth != ([] if pinned_client else [basic(self.plan['incoming'])])
                     or not any(host == d or host.endswith('.' + d) for d in DOMAINS)):
                 writer.write(b'HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n')
                 await writer.drain()
                 return
-            await self.refresh(on_demand=True)
+            await self.refresh(on_demand='path' not in self.plan, new_connection=True)
             if not self.valid():
                 return
             if not self.active:
@@ -461,13 +519,22 @@ class Guard:
             await remote.drain()
             reply = await asyncio.wait_for(upstream.readuntil(b'\r\n\r\n'), TIMEOUT)
             if not re.match(rb'^HTTP/1\.[01] 200[ \r]', reply) or not self.valid():
+                if 'path' in self.plan and self.valid():
+                    self.invalidate()
                 return
+            if 'path' in self.plan:
+                source = remote.get_extra_info('sockname')[1]
+                if (not await asyncio.to_thread(exit_path.bound_flow,self.plan,source,host)
+                        or not await self.inspect_route() or not self.valid()):
+                    self.invalidate()
+                    return
             writer.write(b'HTTP/1.1 200 Connection Established\r\n\r\n')
             await writer.drain()
             jobs = [asyncio.create_task(self.pump(reader, remote)), asyncio.create_task(self.pump(upstream, writer))]
             await asyncio.wait(jobs, return_when=asyncio.FIRST_COMPLETED)
         except (OSError, asyncio.TimeoutError, asyncio.IncompleteReadError, asyncio.LimitOverrunError, UnicodeError):
-            pass
+            if 'path' in self.plan and current in self.active and not jobs:
+                self.invalidate()
         finally:
             self.active.discard(current)
             for job in jobs:
@@ -543,8 +610,15 @@ async def watch_processes(ps, guard):
 
 async def serve(plan, ps=None):
     guard = Guard(plan)
-    async with await asyncio.start_server(guard.accept, LOCAL, plan['gate'], limit=8192) as server:
-        jobs = [server.serve_forever(), guard.monitor(), guard.check_expiry()]
+    async with AsyncExitStack() as stack:
+        for key in ('gate','web','mac_pin'):
+            if key not in plan:
+                continue
+            async def handle(reader,writer,pinned=(key != 'gate')):
+                await guard.accept(reader,writer,pinned_client=pinned)
+            server = await asyncio.start_server(handle, LOCAL, plan[key], limit=8192)
+            await stack.enter_async_context(server)
+        jobs = [guard.monitor(), guard.check_expiry()]
         if plan.get('mac_clash'):
             jobs.append(mac_watch.Watch(mac_watch.MacProcesses(),guard,digest).run())
         elif ps:

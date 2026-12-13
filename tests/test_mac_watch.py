@@ -114,7 +114,7 @@ class MacWatchTest(unittest.TestCase):
         for cfg in ({'mixed-port':17899},{'authentication':['private']},
                     {'listeners':[{'port':17899,'name':'other'}]}):
             with self.assertRaises(c.SetupError):
-                mac_pin.add_listener(c,cfg,17899,lock.GATE)
+                mac_pin.reserve_port(c,cfg,17899)
 
     def test_offline_full_plan_without_firewall_or_native_calls(self):
         root=self.root
@@ -126,7 +126,7 @@ class MacWatchTest(unittest.TestCase):
         dest=root/'bundle'
         args=SimpleNamespace(expected_ip_file=root/'ip',config=root/'base.json',desktop=str(self.desktop),
             cli=str(self.cli),gate_port=17896,uplink_port=17897,group=ai.GROUP,login_template='macos',
-            helper=[],barrier=False,web_port=17898,browser_proxy_port=7890,out=dest,mac_pin_port=17899,
+            helper=[],controller_port=19555,barrier=False,web_port=17898,browser_proxy_port=7890,out=dest,mac_pin_port=17899,
             notify=False,network_only=False,rebind_from=None,previous_sha256=None,mac_clash=str(self.gui))
         with patch.object(sys,'platform','darwin'),patch.object(mac_watch,'MacProcesses',side_effect=AssertionError), \
                 patch('socket.socket.connect',side_effect=AssertionError):
@@ -134,8 +134,8 @@ class MacWatchTest(unittest.TestCase):
         self.assertIsNone(result['firewall_sha256'])
         self.assertFalse(list(dest.glob('*.lsrules')))
         self.assertEqual(result['process_scope'],['desktop','cli'])
-        self.assertEqual(json.loads((dest/'locked.yaml').read_bytes())['listeners'][-1],
-            {'name':mac_pin.LISTENER, 'port':17899,'type':'http','proxy':lock.GATE,'listen':'127.0.0.1'})
+        self.assertNotIn(17899,[x['port'] for x in json.loads((dest/'locked.yaml').read_bytes())['listeners']])
+        self.assertEqual(result['mac_cli_port'],17899)
         original=c.encode({'env':{'EXAMPLE':'retain'},'hooks':{'PostToolUse':[]}})
         (root/'settings.json').write_bytes(original)
         pin=SimpleNamespace(config=dest/'locked.yaml',lock_plan=dest/'plan.private.json',

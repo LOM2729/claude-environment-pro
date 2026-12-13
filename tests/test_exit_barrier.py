@@ -30,7 +30,7 @@ class BarrierTests(unittest.TestCase):
         self.dest=self.home/'first'
         self.args=SimpleNamespace(expected_ip_file=self.ip,config=self.source,desktop=str(self.app),cli=None,
             gate_port=17896,uplink_port=17897,group=ai.GROUP,login_template='macos',
-            helper=[],barrier=True,web_port=17898,browser_proxy_port=7890,out=self.dest,
+            helper=[],controller_port=19555,barrier=True,web_port=17898,browser_proxy_port=7890,out=self.dest,
             notify=True,network_only=False,rebind_from=None,previous_sha256=None)
         self.config('Node A')
 
@@ -104,8 +104,8 @@ class BarrierTests(unittest.TestCase):
         manifest=json.loads((self.dest/'browser/manifest.json').read_bytes())
         self.assertEqual(manifest['permissions'],['proxy'])
         cfg=json.loads((self.dest/'locked.yaml').read_bytes())
-        self.assertEqual(cfg['listeners'][1]['proxy'],lock.GATE)
-        self.assertEqual(cfg['listeners'][1]['listen'],'127.0.0.1')
+        self.assertNotIn(17898,[x['port'] for x in cfg['listeners']])
+        self.assertEqual(json.loads((self.dest/'plan.private.json').read_bytes())['web'],17898)
         worker=(self.dest/'browser/check.js').read_text(encoding='utf8')
         self.assertIn('mandatory: true',worker)
         self.assertIn('regular_only',worker)
