@@ -44,6 +44,8 @@ proxies:
 
 再将 `AI-ONLY-Claude` / `AI-ONLY` 指向 `静态住宅出口`，并核对三段（本机→跳板→落地→目标）的 DNS、IPv4-only、UDP 策略与失败不回落 `DIRECT`。
 
+> **⚠️ 自动化脚本边界提醒（人工专项审查）**：本包底层脚本 `scripts/ai_routing.py` 为防止多跳链路引入隐性回落或解析偏差，会**主动拦截含 `dialer-proxy` / `detour` / `proxy-chain` / `underlying-proxy` / `via` 的链式节点**（返回 `AI_NODE_CHAIN_REVIEW_REQUIRED`）。该保护机制原样保留；如客户确认使用链式代理，须按**人工专项审查配置**单独维护并逐段验收，不要直接丢进 `ai-route` 自动生成脚本覆盖。
+
 ---
 
 ## 3. VM 与 VPS 部署要点

@@ -18,7 +18,7 @@
 | **Clash Verge Rev（Windows）** | `%APPDATA%\io.github.clash-verge-rev.clash-verge-rev\logs` |
 | **FlClash 及其他客户端** | 在对应应用数据目录中只读查找 `*log*`（不动 `profiles`、`verge.yaml` 等配置文件） |
 
-**做法**：先退出客户端 GUI → 只读列出日志文件与大小 → 经确认后备份并把 `logs` 移入本机私有隔离目录 → 重开客户端确认配置与连接完好。建议顺手把核心日志等级调为 `warning` 或 `silent`（记下原值）。
+**做法**：先**只读**列出日志文件与大小（此时绝不关闭或重启代理客户端） → 如确需停用代理才能移动日志，先按 [进度与恢复](workflow-progress.md) 保存本机进度与离线恢复说明，告知会短暂断网且可能中断当前 AI／远控连接 → **经用户明确确认并由用户手动退出客户端 GUI** 后，再备份并把 `logs` 移入本机私有隔离目录 → 由用户重新启动客户端并复核配置与连接完好。若需把核心日志等级调为 `warning` 或 `silent`，另行记录原值并按配置变更流程确认。
 
 ### 2. VPN 客户端日志
 - 先只读盘点本机已装 VPN；优先用客户端自带的“清除日志”功能。
@@ -33,29 +33,33 @@ ipinfo\.io|ip\.sb|ifconfig\.(me|co)|icanhazip|ipify|ip-api\.com|ipapi\.co|ip\.gs
 
 **macOS / Linux（zsh / bash）**：
 ```bash
-# 1. 先关闭其他所有终端窗口（防止 SHARE_HISTORY 把旧历史写回）
+# 1. 经用户确认后关闭其他终端窗口（防止 SHARE_HISTORY 把旧历史写回）
 unset HISTFILE
 H="${HISTFILE_REAL:-$HOME/.zsh_history}"   # bash 改为 ~/.bash_history
 P='ipinfo\.io|ip\.sb|ifconfig\.(me|co)|icanhazip|ipify|ip-api\.com|ipapi\.co|ip\.gs|cip\.cc|myip|ipecho|checkip|whatismyip|ping0\.cc|ip\.check\.place|ip\.net\.coffee|ipleak|browserleaks|dnsleaktest'
-# 2. 只读查看命中行数给用户确认
-grep -a -i -n -E "$P" "$H"
+# 2. 只读统计命中条数，并仅输出行号与命中的检测站关键字（严禁输出完整命令行原文，防泄露真实 IP、订阅链接或密钥）
+grep -a -i -c -E "$P" "$H"
+grep -a -i -n -o -E "$P" "$H"
 # 3. 确认后整份备份，再过滤写回（fish 请改用自带 history delete）
 ```
 
 **Windows（PowerShell）**：
 ```powershell
-# 1. 先关闭其他 PowerShell / 终端窗口
+# 1. 经用户确认后关闭其他 PowerShell / 终端窗口
 $H = (Get-PSReadLineOption).HistorySavePath
 $P = 'ipinfo\.io|ip\.sb|ifconfig\.(me|co)|icanhazip|ipify|ip-api\.com|ipapi\.co|ip\.gs|cip\.cc|myip|ipecho|checkip|whatismyip|ping0\.cc|ip\.check\.place|ip\.net\.coffee|ipleak|browserleaks|dnsleaktest'
-# 2. 只读列出命中行给用户确认，确认后再整份备份并过滤写回 + ClearHistory
-Select-String -LiteralPath $H -Pattern $P | Select-Object LineNumber, Line
+# 2. 只读统计命中条数，仅输出行号与命中的检测站关键字（严禁输出完整命令行原文，防泄露真实 IP、订阅链接或密钥）
+$m = Select-String -LiteralPath $H -Pattern $P
+"Matched lines: $($m.Count)"
+$m | ForEach-Object { "{0}: {1}" -f $_.LineNumber, $_.Matches[0].Value }
+# 3. 确认后再整份备份并过滤写回 + ClearHistory
 ```
 
 ### 4. 其他易漏痕迹与换号前必查
 - **iTerm2 自动会话日志**（只读查 `defaults read com.googlecode.iterm2 | grep -i -E 'AutoLog|LogDirectory'`）、**tmux-resurrect** 窗格缓存。
 - **CLI 与浏览器隐蔽残留**：换号彻底清理时别漏掉 `~/.config/claude-code`，以及浏览器对应 Profile 下 `claude.ai`、`anthropic.com`、**`stripe.com`（Stripe Link）** 的 `LocalStorage`、`IndexedDB` 与 `Service Worker`。
 - **Claude 对话记录**：`~/.claude/projects` 与 `~/.claude/history.jsonl` 可能含历史查 IP 输出；清理时单独问一句用户是否一起隔离（告知会导致旧会话不可续接，可还原）。
-- **已封过号的旧出口 IP 必须同步更换**：实测表明只清本机数据却继续沿用曾被封号的出口 IP，新号大概率立刻弹 KYC 或再次连坐。
+- **【社区实战经验】曾关联封号的旧出口 IP 建议同步更换**：这并非官方明文规则，但社区高频反馈仅清本机数据却继续沿用曾触发封号的旧出口 IP 时，新号再次触发核验的风险较高；换号时通常建议一并切换干净出口。
 
 **严禁触碰**：系统级日志（macOS 统一日志、Windows 事件查看器、Linux journald）、代理配置与订阅、整份 Shell 历史。
 
@@ -75,7 +79,7 @@ Select-String -LiteralPath $H -Pattern $P | Select-Object LineNumber, Line
 
 ### 2. 只读审计位置（🟢 A 档，严禁打印密钥值）
 
-确认**不在 Claude Code 内部运行**，先退出 Claude Code 与 Desktop，只读文件（不跑 `claude mcp list`）：
+确认**不在 Claude Code 内部运行**，仅做只读文件扫描（不跑 `claude mcp list`；如后续需要改写或清理配置，再请用户确认并手动退出 Claude Code 与 Desktop）：
 - `~/.claude.json`（用户级和项目级 `mcpServers`）与项目 `.mcp.json`
 - `~/.claude/settings.json`、`settings.local.json` 与项目 `.claude/settings*.json`（检查 `hooks`、`env`、`apiKeyHelper`、`statusLine`、`enabledPlugins`）
 - `~/.claude/` 下的 `CLAUDE.md`、`plugins`、`skills`、`agents`、`commands`、`hooks`、`output-styles`、`mcp-servers`
