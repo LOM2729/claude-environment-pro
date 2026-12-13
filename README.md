@@ -28,6 +28,14 @@
 
 ---
 
+## 可选功能 · Claude 固定出口保护
+
+适用于有固定公网 IPv4 的 Clash/Mihomo 客户。沿用原来的桌面图标、终端和浏览器。检测到出口不符或无法核实时，拒绝受保护的网络连接。经单独批准，可请求退出已绑定的 Claude Desktop 和 Claude Code，并让 Chrome / Edge 中的 Claude 网页显示拦截页。可能中断未保存工作。
+
+[Mac 配置和恢复](.agents/skills/claude-mac-readiness/references/exit-lock.md) · [Windows 配置和恢复](.agents/skills/claude-windows-readiness/references/exit-lock.md)
+
+需要保护进程持续运行和匹配的规则生效。定期检测有时间窗口，普通 IP 检测不能证明所有目标实际出口。不会自动启用、启动 Claude 或切换节点。
+
 ## 快速开始（30 秒上手）
 
 ### 方式 1：直接发仓库链接（最简单）

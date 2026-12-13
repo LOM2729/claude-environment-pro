@@ -1,0 +1,1 @@
+html:not([data-claude-lock-approved]) { visibility: hidden !important; }

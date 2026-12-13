@@ -1,6 +1,6 @@
 # Claude 私人向导：从这里开始
 
-> 版本：0.18.0 · 支持 macOS / Windows（含原生与 WSL）
+> 版本：0.19.0 · 支持 macOS / Windows（含原生与 WSL）
 
 ## 1. 怎么开始
 
@@ -30,3 +30,8 @@ Codex 会先按当前系统读取 [macOS Skill](.agents/skills/claude-mac-readin
 - **防断连保护**：需要重启代理／服务／电脑，或可能中断当前连接时，Codex 会先保存私有进度与离线恢复说明，再交由本人手动操作。首次在线使用前，本机需已有可用的基础网络。
 - **隐私与多机隔离**：完整配置、备份与验证证据只留在本机私有目录；换另一台电脑或给别人使用时请使用干净的新包。
 - **可选工具与验证说明**：[系统防护及专项工具](.agents/skills/claude-mac-readiness/references/execution-capabilities.md) 仅在明确提出需求时启用；正式报告与故障演练按需展开；未实测项保持“未完成”，任何配置都不提供“绝对防封”保证。
+
+## 固定出口保护（可选）
+
+有固定公网 IPv4 的 Clash/Mihomo 客户，可以发送“帮我准备 Claude 固定出口保护方案。出口不对或查不到时断开 Claude 连接，退出已绑定的桌面端和 Claude Code，拦住 Claude 网页。先列影响和回退办法，等我确认。”
+请先保存工作，自动退出可能中断未完成任务。此项默认关闭，使用原生入口，不替你启动 Claude。执行前先读对应 Skill 的 references/exit-lock.md。

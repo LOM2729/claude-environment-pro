@@ -19,10 +19,12 @@ import sys
 import tempfile
 from types import SimpleNamespace
 
-VERSION = '0.18.0'
+VERSION = '0.19.0'
 FEATURE_MODULES = ('intake_flow', 'browser_webrtc', 'skill_updates', 'scoped_cleanup',
-                   'native_client', 'system_guard', 'remote_setup')
+                   'native_client', 'system_guard', 'remote_setup', 'exit_lock')
 FEATURE_SUPPORT = {
+    'exit_lock': {'native_platforms': ['macos', 'windows'], 'profile': 'mihomo-domestic-v4',
+                  'automatic_install': False, 'app_launch': False},
     'intake_flow': {'mode': 'offline', 'platforms': ['macos', 'windows', 'linux']},
     'browser_webrtc': {'platforms': ['macos', 'windows', 'linux'],
                       'live_scope': 'selected_browser_profile_ice_only'},
