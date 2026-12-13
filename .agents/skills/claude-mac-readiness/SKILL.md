@@ -52,7 +52,7 @@ description: Guide Claude setup and use on macOS. Route from the user's current 
 
 | 用户需求 | 先读哪个文档 | 关键边界 |
 | --- | --- | --- |
-| **固定 IP 保护／出口异常关闭 Claude** | [固定出口保护](references/exit-lock.md) | 适用于 Clash/Mihomo 静态节点。仅在明确选择后执行，自动退出、联网和登录常驻先确认，避免丢失工作 |
+| **固定 IP 保护／退出 Clash 防直连／换绑／卸载保护** | [固定出口保护](references/exit-lock.md) | 完整配置验收后询问是否绑定当前节点。选择后再按平台单独审查、授权和验收。卸载只处理本次保护组件 |
 | **首次／完整配置** | [五步流程](references/five-step-setup.md) | 走默认快速路径（一次确认 → 执行 → 先网后端实测），不并读全部参考 |
 | **连接／登录排障** | [macOS 检查](references/mac-checks.md)；涉及分流或报错再读 [事故处理](references/incident-and-cleanup.md) | 疑似环境变量覆盖可用 [脱敏检查](scripts/check-env.zsh)（仅看键名／是否存在） |
 | **小火箭局部补规则** | [专属组增补与优先级复核](references/shadowrocket-domestic.md#已有小火箭配置的局部增补) | 只查连接复用读 [连接设置](references/connection-reuse.md)，只查 IPv6 读 [接口 IPv6](references/unified-ipv4.md#macos) |

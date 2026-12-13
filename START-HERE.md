@@ -1,6 +1,6 @@
 # Claude 私人向导：从这里开始
 
-> 版本：0.19.0 · 支持 macOS / Windows（含原生与 WSL）
+> 版本：0.20.0 · 支持 macOS / Windows（含原生与 WSL）
 
 ## 1. 怎么开始
 
@@ -33,5 +33,4 @@ Codex 会先按当前系统读取 [macOS Skill](.agents/skills/claude-mac-readin
 
 ## 固定出口保护（可选）
 
-有固定公网 IPv4 的 Clash/Mihomo 客户，可以发送“帮我准备 Claude 固定出口保护方案。出口不对或查不到时断开 Claude 连接，退出已绑定的桌面端和 Claude Code，拦住 Claude 网页。先列影响和回退办法，等我确认。”
-请先保存工作，自动退出可能中断未完成任务。此项默认关闭，使用原生入口，不替你启动 Claude。执行前先读对应 Skill 的 references/exit-lock.md。
+完整配置通过后，兼容的固定节点客户会看到「绑定当前节点 / 暂不绑定 / 先换节点」。不选则不安装。支持安静后台运行、按需提醒、换绑和卸载，见同目录《固定出口保护-绑定换绑卸载.txt》。Mac 应用保护需要 Little Snitch，Windows 需要现有防火墙。网页强保护仅用于独立浏览器资料。启用自动退出前请保存工作。

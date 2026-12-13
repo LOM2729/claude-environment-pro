@@ -3,23 +3,25 @@ import asyncio
 import base64
 import copy
 import hashlib
+from functools import lru_cache
 import http.client
 import ipaddress
 import os
-import plistlib
 import subprocess
 from pathlib import Path
 import re
 import secrets
+import json
 import ssl
 import sys
 import time
 
 import ai_routing
+import exit_barrier as barrier
 import claude_group
 
-COMMANDS = ('exit-lock-plan', 'exit-lock-run')
-MUTATING_COMMANDS = ('exit-lock-run',)
+COMMANDS = ('exit-lock-plan', 'exit-lock-run', 'exit-lock-service')
+MUTATING_COMMANDS = ('exit-lock-run', 'exit-lock-service')
 SCHEMA = 'claude-exit-lock/1'
 GATE = 'KIT-CLAUDE-LOCK'
 INBOUND = 'KIT-CLAUDE-UPLINK'
@@ -41,6 +43,21 @@ def register_commands(sub):
     p.add_argument('--out', required=True)
     p.add_argument('--login-template', choices=('macos','windows'),
                    help='Also export a private user service template, never register it')
+    p.add_argument('--barrier', action='store_true', help='Export narrow per-program firewall rules')
+    p.add_argument('--network-only', action='store_true', help='Firewall scope only, never terminate apps')
+    p.add_argument('--helper', action='append', default=[], help='Verified Mac Claude app helper executable')
+    p.add_argument('--browser-proxy-port', type=int, help='Approved regular Clash HTTP port for a dedicated profile')
+    p.add_argument('--web-port', type=int, default=17898)
+    p.add_argument('--rebind-from', help='Existing private plan. Export a replacement separately')
+    p.add_argument('--previous-sha256')
+    p.add_argument('--notify',action='store_true', help='Local notice on outage and recovery')
+    service = sub.add_parser(COMMANDS[2], help='Customer-approved service lifecycle only')
+    service.add_argument('--action', choices=('install','status','uninstall'), required=True)
+    service.add_argument('--plan', required=True)
+    service.add_argument('--sha256', required=True)
+    service.add_argument('--confirm', action='store_true')
+    service.add_argument('--allow-network',action='store_true')
+    service.add_argument('--allow-close-claude',action='store_true')
     p = sub.add_parser(COMMANDS[1], help='Run the reviewed network lock, never start Claude')
     p.add_argument('--plan', required=True)
     p.add_argument('--sha256', required=True)
@@ -144,6 +161,10 @@ def prepare(c, args):
     incoming, outgoing, status = [secrets.token_hex(32) for _ in range(3)]
     candidate = overlay(c, c.parse_config(source, fmt), args.group, args.gate_port, args.uplink_port,
                         incoming, outgoing)
+    extra={'login':args.login_template, 'notify':args.notify, 'gate':args.gate_port, 'uplink':args.uplink_port}
+    if args.browser_proxy_port is not None:
+        barrier.web_listener(c,candidate,extra,args.web_port,args.browser_proxy_port,GATE)
+    c.require(not args.helper or args.barrier, 'LOCK_HELPER_REQUIRES_BARRIER')
     # JSON is also a valid YAML document. Re-parse exactly what the user will import.
     raw = c.encode(candidate)
     c.require(c.parse_config(raw, 'json') == candidate, 'LOCK_ROUNDTRIP_FAILED')
@@ -152,8 +173,36 @@ def prepare(c, args):
     plan = {'schema': SCHEMA, 'expected': expected, 'gate': args.gate_port, 'uplink': args.uplink_port,
             'incoming': incoming, 'outgoing': outgoing, 'status': status, 'apps': apps,
             'candidate': c.sha(raw), 'original': c.sha(source)}
+    plan.update(extra)
+    c.require(not args.network_only or args.barrier, 'LOCK_NETWORK_ONLY_REQUIRES_BARRIER')
+    if args.network_only:
+        plan['apps']=[]
+    if args.rebind_from:
+        old=barrier.read_plan(c,args.rebind_from,args.previous_sha256 or '')
+        c.require(old['candidate'] != c.sha(source) and (old['original'] != c.sha(source) or old['expected'] != expected),
+                  'LOCK_NEW_AUDITED_NODE_CONFIG_REQUIRED')
+        c.require(old['apps']==plan['apps'] and all(old.get(k)==plan.get(k) for k in
+                  ('login','web','ordinary','gate','uplink')) and bool(old.get('firewall'))==args.barrier,
+                  'LOCK_REBIND_SCOPE_CHANGED')
+        plan['previous']=args.previous_sha256
+    elif args.previous_sha256:
+        raise c.SetupError('LOCK_PREVIOUS_PLAN_REQUIRED')
+    if args.barrier:
+        platform={'darwin':'macos','win32':'windows'}.get(sys.platform)
+        c.require(platform and apps, 'LOCK_BARRIER_NATIVE_APPS_REQUIRED')
+        paths=barrier.scoped_paths(c,apps,args.helper)
+        if platform=='windows':
+            c.require(all(x.name.lower()=='claude.exe' for x in paths), 'LOCK_NATIVE_WINDOWS_EXE_REQUIRED')
+        binding=old['binding'] if args.rebind_from else secrets.token_hex(12)
+        c.require(re.fullmatch('[0-9a-f]{24}',binding),'LOCK_BAD_BINDING')
+        filename, rules=barrier.policy(c,paths,binding,platform,digest)
+        plan.update(binding=binding,firewall=c.sha(rules))
+        if args.rebind_from:
+            c.require(plan['firewall']==old['firewall'],'LOCK_REBIND_FIREWALL_DRIFT')
     out = Path(args.out)
     c.new_dir(out)
+    if args.barrier:
+        c.write_new(out/filename,rules)
     c.write_new(out / 'before.private', source)
     c.write_new(out / 'locked.yaml', raw)
     c.write_new(out / 'plan.private.json', c.encode(plan))
@@ -161,34 +210,20 @@ def prepare(c, args):
     if args.login_template:
         service_template(c, out.resolve(), plan, args.login_template)
     return {'status': 'offline_candidate_only', 'plan_sha256': c.sha(c.encode(plan)),
-            'process_scope': [a['role'] for a in apps], 'gate_port': plan['gate'],
+            'firewall_sha256':plan.get('firewall'), 'dedicated_browser':bool(plan.get('web')),
+            'rebind_candidate':bool(args.rebind_from),'process_scope': [a['role'] for a in plan['apps']], 'gate_port': plan['gate'],
             'uplink_port': plan['uplink'], 'installed': False, 'network_requests': 0}
 
 
 def service_template(c, folder, plan, platform):
     """Only export reviewable templates. Loading a login job is a separate consent step."""
-    python = Path(sys.executable).absolute()
-    tool = Path(__file__).resolve().with_name('claude_setup.py')
-    args = ['-B', '-E', '-s', str(tool), 'exit-lock-run', '--plan', str(folder / 'plan.private.json'),
-            '--sha256', c.sha(c.encode(plan)), '--allow-network']
-    if plan['apps']:
-        args.append('--allow-close-claude')
-    if platform == 'macos':
-        label = 'local.claude.exit-lock'
-        c.write_new(folder / (label + '.plist'), plistlib.dumps({
-            'Label': label, 'ProgramArguments': [str(python)] + args,
-            'RunAtLoad': True, 'KeepAlive': True, 'ThrottleInterval': 30,
-        }))
-    else:
-        # A JSON argument record, not executable PowerShell. No account, endpoint or token.
-        c.write_new(folder / 'windows-task.json', c.encode({
-            'name': 'ClaudeExitLock', 'program': str(python.with_name('pythonw.exe')),
-            'arguments': subprocess.list2cmdline(args)}))
+    filename, data = barrier.service_payload(folder,plan,platform,c.sha(c.encode(plan)))
+    c.write_new(folder/filename,data)
 
 
 def authorized(c, args):
     data = c.read_bytes(args.plan, 32768)
-    c.require(args.allow_network and secrets.compare_digest(c.sha(data), args.sha256),
+    c.require(args.allow_network and re.fullmatch('[0-9a-f]{64}',args.sha256) and secrets.compare_digest(c.sha(data), args.sha256),
               'LOCK_REVIEWED_PLAN_AND_NETWORK_CONSENT_REQUIRED')
     plan = c.load_json(data)
     c.require(plan['schema'] == SCHEMA, 'LOCK_INVALID_PLAN')
@@ -211,9 +246,14 @@ def basic(secret):
     return 'Basic ' + base64.b64encode(('lock:' + secret).encode()).decode()
 
 
+@lru_cache(maxsize=1)
+def tls_context():
+    return ssl.create_default_context()
+
+
 def probe(plan):
     """Fixed HTTPS origin, verified certificate, no redirect/env proxy/direct retry."""
-    client = http.client.HTTPSConnection(LOCAL, plan['uplink'], timeout=4, context=ssl.create_default_context())
+    client = http.client.HTTPSConnection(LOCAL, plan['uplink'], timeout=4, context=tls_context())
     try:
         client.set_tunnel(TRACE, 443, {'Proxy-Authorization': basic(plan['outgoing'])})
         client.request('GET', '/cdn-cgi/trace', headers={'Connection': 'close', 'Cache-Control': 'no-cache'})
@@ -227,24 +267,63 @@ def probe(plan):
         client.close()
 
 
+def local_notice(event):
+    message = ('出口核验已恢复，可以重新打开 Claude。' if event == 'allowed' else
+               'Clash 没有运行，或固定出口核验未通过。Claude 访问已暂停。')
+    try:
+        if sys.platform == 'darwin':
+            command = ['/usr/bin/osascript','-e','display notification "' + message + '" with title "Claude 固定出口保护"']
+        elif sys.platform == 'win32':
+            shell = Path(os.environ['SystemRoot'])/'System32/WindowsPowerShell/v1.0/powershell.exe'
+            script = ("Add-Type -AssemblyName System.Windows.Forms; Add-Type -AssemblyName System.Drawing;"
+                      "$n=New-Object Windows.Forms.NotifyIcon; $n.Icon=[Drawing.SystemIcons]::Information;"
+                      "$n.Visible=$true; $n.ShowBalloonTip(3500,'Claude 固定出口保护','" + message +
+                      "','Info'); Start-Sleep 4; $n.Dispose()")
+            command = [str(shell),'-NoProfile','-NonInteractive','-WindowStyle','Hidden','-Command',script]
+        else:
+            return
+        subprocess.run(command, timeout=8, capture_output=True,
+                       creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+    except (OSError, KeyError, subprocess.SubprocessError):
+        pass
+
+
 class Guard:
     def __init__(self, plan):
         self.plan = plan
         self.opened = None
         self.blocked = False
         self.active = set()
+        self.notices = set()
+        self.last_notice = {}
         self.checking = asyncio.Lock()
+        self.wake = asyncio.Event()
 
     def valid(self):
         if self.opened is None:
             return False
         elapsed = [time.monotonic() - self.opened[0], time.time() - self.opened[1]]
-        return all(0 <= t < MAX_AGE for t in elapsed) and abs(elapsed[0] - elapsed[1]) < 2
+        # A long idle lease is never sufficient for forwarding a new connection.
+        age = MAX_AGE if self.active else 98
+        return all(0 <= t < age for t in elapsed) and abs(elapsed[0] - elapsed[1]) < 2
+
+    def notify(self, event):
+        if not self.plan.get('notify'):
+            return
+        now = time.monotonic()
+        if now - self.last_notice.get(event, -1e6) < 90:
+            return
+        self.last_notice[event] = now
+        job = asyncio.create_task(asyncio.to_thread(local_notice, event))
+        self.notices.add(job)
+        job.add_done_callback(self.notices.discard)
 
     def decide(self, allow):
         state = 'allowed' if allow else 'blocked'
         if (self.opened is None and not self.blocked) or self.blocked == allow:
             print('Claude IP lock: ' + state, flush=True)
+            if not allow or self.blocked:
+                self.notify(state)
         self.blocked = not allow
         self.opened = (time.monotonic(), time.time()) if allow else None
         if not allow:
@@ -266,13 +345,30 @@ class Guard:
     async def monitor(self):
         while True:
             await self.refresh()
-            await asyncio.sleep(INTERVAL)
+            self.wake.clear()
+            interval = (INTERVAL if self.active else 90) if self.valid() else 10
+            try:
+                await asyncio.wait_for(self.wake.wait(), interval)
+            except asyncio.TimeoutError:
+                continue
+            # The first connection after an idle spell already verified its own path.
+            if self.valid():
+                await asyncio.sleep(max(0, INTERVAL - (time.monotonic() - self.opened[0])))
 
     async def check_expiry(self):
+        beat = 0
         while True:
+            beat += 1
+            if self.valid() and beat % 5 == 0:
+                try:
+                    _, writer = await asyncio.wait_for(asyncio.open_connection(LOCAL, self.plan['uplink']), 1)
+                    writer.close()
+                except (OSError, asyncio.TimeoutError):
+                    self.decide(False)
+                    self.wake.set()
             if self.opened and not self.valid():
                 self.decide(False)
-            await asyncio.sleep(.3)
+            await asyncio.sleep(1)
 
     async def pump(self, source, dest):
         while self.valid():
@@ -306,6 +402,8 @@ class Guard:
             await self.refresh(on_demand=True)
             if not self.valid():
                 return
+            if not self.active:
+                self.wake.set()
             self.active.add(current)
             upstream, remote = await asyncio.wait_for(
                 asyncio.open_connection(LOCAL, self.plan['uplink'], limit=8192), TIMEOUT)
@@ -358,10 +456,16 @@ def matching_app(proc, apps, owner):
 
 def stop_blocked(ps, guard, owner, verified):
     # No shell commands, basename-only process termination, process groups or child tree kills.
+    names = {Path(app['path']).name.lower() for app in guard.plan['apps']}
+    names.update(('claude','claude.exe'))
+    if 'cli.js' in names:
+        names.update(('node','node.exe'))
     for proc in ps.process_iter():
         if not guard.blocked:
             return
         try:
+            if proc.name().lower() not in names:
+                continue
             app = matching_app(proc, guard.plan['apps'], owner)
             if not app:
                 continue
@@ -389,7 +493,7 @@ async def watch_processes(ps, guard):
     while True:
         if guard.blocked:
             await asyncio.to_thread(stop_blocked, ps, guard, owner, verified)
-        await asyncio.sleep(1)
+        await asyncio.sleep(3)
 
 
 async def serve(plan, ps=None):
@@ -401,12 +505,15 @@ async def serve(plan, ps=None):
         try:
             await asyncio.gather(*jobs)
         finally:
-            guard.decide(False)
+            for job in list(guard.active):
+                job.cancel()
 
 
 def run(c, args):
     if args.command == COMMANDS[0]:
         return prepare(c, args)
+    if args.command == 'exit-lock-service':
+        return barrier.manage(c, args)
     plan = authorized(c, args)
     ps = None
     if plan['apps']:
@@ -424,14 +531,20 @@ def extension(c, folder, plan):
     """Generate a local Chromium MV3 add-on. No tab list, telemetry, remote code or history access."""
     c.new_dir(folder)
     hosts = ['https://*.claude.ai/*', 'https://*.claude.com/*', 'https://console.anthropic.com/*']
-    manifest = {'manifest_version': 3, 'name': 'Claude 固定出口保护', 'version': '1.0.0',
+    manifest = {'manifest_version': 3, 'name': 'Claude 固定出口保护', 'version': '1.1.0',
                 'host_permissions': ['http://127.0.0.1/*'],
                 'background': {'service_worker': 'check.js'},
                 'content_scripts': [{'matches': hosts, 'js': ['gate.js'], 'css': ['gate.css'],
                                      'run_at': 'document_start'}],
                 'web_accessible_resources': [{'resources': ['blocked.html'], 'matches': hosts}]}
+    if plan.get('web'):
+        manifest['permissions']=['proxy']
+        manifest['name']='Claude 固定出口保护（仅限专用资料）'
     c.write_new(folder / 'manifest.json', c.encode(manifest))
     for name in ('check.js', 'gate.js', 'gate.css', 'blocked.html'):
         template = c.read_bytes(Path(__file__).with_name('exit_lock_' + name))
+        if name=='check.js' and plan.get('web'):
+            js=c.read_bytes(Path(__file__).with_name('exit_lock_proxy.js'))
+            template=js.replace(b'__PAC__',json.dumps(barrier.pac(plan,DOMAINS)).encode())+b'\n'+template
         c.write_new(folder / name, template.replace(b'__PORT__', str(plan['gate']).encode())
                     .replace(b'__KEY__', plan['status'].encode()))

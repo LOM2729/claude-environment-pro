@@ -30,11 +30,11 @@
 
 ## 可选功能 · Claude 固定出口保护
 
-适用于有固定公网 IPv4 的 Clash/Mihomo 客户。沿用原来的桌面图标、终端和浏览器。检测到出口不符或无法核实时，拒绝受保护的网络连接。经单独批准，可请求退出已绑定的 Claude Desktop 和 Claude Code，并让 Chrome / Edge 中的 Claude 网页显示拦截页。可能中断未保存工作。
+Clash/Mihomo 固定出口客户完成基础配置后，向导会询问是否绑定刚才的节点。可跳过、换绑、查状态或卸载。见 [客户选择卡](固定出口保护-绑定换绑卸载.txt)。
 
-[Mac 配置和恢复](.agents/skills/claude-mac-readiness/references/exit-lock.md) · [Windows 配置和恢复](.agents/skills/claude-windows-readiness/references/exit-lock.md)
-
-需要保护进程持续运行和匹配的规则生效。定期检测有时间窗口，普通 IP 检测不能证明所有目标实际出口。不会自动启用、启动 Claude 或切换节点。
+- 应用防直连独立于 Clash。Windows 生成指定程序的持久出站阻止规则，Mac 生成 Little Snitch 规则组。必须安装并验收相应的防火墙规则，程序需使用本机显式代理。共享 Node、WSL、未绑定程序与更新后的新路径不自动覆盖。
+- 网页强保护只在客户单独同意的 Chrome / Edge 专用资料中设置强制代理。Clash 关闭时该资料里的其他外网站点也可能不可用。日常资料不装。支持本地异常与恢复提醒，可关闭提醒或仅选网络阻断。
+- 客户可选按用户登录后台运行。异常自动退出可能中断未保存工作。启用前先看 [Mac 授权和恢复](.agents/skills/claude-mac-readiness/references/exit-lock.md) 或 [Windows 授权和恢复](.agents/skills/claude-windows-readiness/references/exit-lock.md)。IP 采样有时间窗口，未在目标机逐项实测前不承诺生效。
 
 ## 快速开始（30 秒上手）
 

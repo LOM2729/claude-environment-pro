@@ -93,6 +93,9 @@ class Relay(unittest.IsolatedAsyncioTestCase):
                 'proxy-groups':[ai.expected_group(node,ai.GROUP),ai.expected_group(node,claude_group.name(ai.GROUP))],
                 'rules':claude_group.guarded_rules(ai.catalog(c),'json',ai.GROUP)+['MATCH,REJECT']}
         data = lock.overlay(c,base,ai.GROUP,self.gate,uplink,self.policy['incoming'],self.policy['outgoing'])
+        web = available_mixed_port()
+        self.policy['gate'] = self.gate
+        lock.barrier.web_listener(c,data,self.policy,web,mixed,lock.GATE)
         with tempfile.TemporaryDirectory() as d:
             path = Path(d)/'test.yaml'
             path.write_bytes(c.encode(data))
@@ -111,7 +114,10 @@ class Relay(unittest.IsolatedAsyncioTestCase):
                 self.guard.decide(True)
                 r,w = await self.echo_ok(mixed,False)
                 self.assertEqual(len(self.calls),1)
+                wr,ww = await self.echo_ok(web,False)
+                self.assertEqual(len(self.calls),2)
                 self.guard.decide(False)
+                self.assertFalse(await asyncio.wait_for(wr.read(1),3))
                 self.assertFalse(await asyncio.wait_for(r.read(1),3))
                 # HTTP inbound can signal CONNECT success before dialing. Check actual bytes.
                 for stop in (False,True):
@@ -123,7 +129,11 @@ class Relay(unittest.IsolatedAsyncioTestCase):
                         self.assertNotIn(b'secret-blocked',await asyncio.wait_for(r.read(),5))
                     except ConnectionError:
                         pass
-                    self.assertEqual(len(self.calls),1)
+                    self.assertEqual(len(self.calls),2)
+                proc.terminate()
+                await asyncio.wait_for(proc.wait(), 5)
+                with self.assertRaises(OSError):
+                    await asyncio.open_connection(lock.LOCAL,web)
             finally:
                 if proc.returncode is None:
                     proc.terminate()

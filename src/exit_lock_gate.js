@@ -19,7 +19,7 @@
     finally { clearTimeout(timer); pending = false; }
   }
   check();
-  setInterval(check, 2000);
+  setInterval(() => { if (!document.hidden) check(); }, 5000);
   addEventListener('pageshow', check);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) document.documentElement?.removeAttribute('data-claude-lock-approved');

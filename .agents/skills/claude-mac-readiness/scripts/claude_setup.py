@@ -19,7 +19,7 @@ import sys
 import tempfile
 from types import SimpleNamespace
 
-VERSION = '0.19.0'
+VERSION = '0.20.0'
 FEATURE_MODULES = ('intake_flow', 'browser_webrtc', 'skill_updates', 'scoped_cleanup',
                    'native_client', 'system_guard', 'remote_setup', 'exit_lock')
 FEATURE_SUPPORT = {
