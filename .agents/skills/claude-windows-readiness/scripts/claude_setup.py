@@ -848,7 +848,7 @@ def render_report(raw, output, review=None, collection_digest=None):
             md += '- ' + md_text(item['title'] + '：' + item['reason']) + '\n'
     md += '\n## 原始采集信息\n\n'
     md += '\n'.join('- ' + md_text(row['title'] + '：' + row['observation']) for row in rows) + '\n'
-    usage_reminder = '日常使用提醒：保持规则模式，勿切动 Claude／其他 AI 固定分组（日常换节点只动日常上网分组），勿同时开启其他代理／VPN／加速器，勿覆盖当前配置或手改 DNS／IPv6，不跨地区多端混登，遇异常先停手截图；完整 6 条与微信直发版见《配完必看-日常使用注意事项.txt》。'
+    usage_reminder = '日常使用提醒：保持规则模式，勿切动 Claude／其他 AI 固定分组（日常换节点只动日常上网分组），节点断联勿随手切别的机场或裸连，勿混开多代理／公司 VPN／加速器，休眠唤醒或换网等代理恢复后再开 Claude，勿覆盖配置或改 DNS／IPv6／TUN，不跨地区多端混登，遇异常先停手截图；完整 13 条细则与微信直发版见《配完必看-日常使用注意事项.txt》。'
     md += '\n## 配后日常使用注意事项\n\n- ' + md_text(usage_reminder) + '\n'
     import report_dashboard
     page = report_dashboard.render(
