@@ -12,6 +12,7 @@ import os
 from pathlib import Path
 import platform
 import re
+import shutil
 import stat
 import subprocess
 import time
@@ -31,10 +32,26 @@ KINDS = {
     'cli-logs': ('logs', ('debug',)),
     'cli-login': ('login', ('.credentials.json',)),
     'cli-history': ('history', ('history.jsonl', 'projects', 'todos')),
+    # Individually approved direct project buckets only, never default-selected.
+    'cli-project-history': ('project-history', ()),
+    'cli-session': ('session-data', ('sessions', 'tasks', 'session-env', 'file-history', 'child-logs')),
+    # Pure ephemeral paste/image caches only; plans/uploads are separated as explicit work-materials.
+    'cli-materials': ('materials', ('paste-cache', 'image-cache')),
+    'cli-work-materials': ('work-materials', ('uploads', 'plans')),
+    'cli-reports': ('reports', ('usage-data', 'stats-cache.json', 'feedback-bundles')),
+    'cli-traces': ('traces', ('statsig', 'backups', 'shell-snapshots', 'transcripts', 'telemetry')),
     'cli-configuration': ('configuration', ('settings.json', 'settings.local.json', 'skills', 'plugins', 'hooks', 'agents')),
+    # Strictly home-anchored hidden Claude identity/state/IDE paths; never default-selected.
+    'cli-identity': ('identity', ()),
+    'cli-extra-traces': ('extra-traces', ()),
     'desktop-cache': ('cache', ('Cache', 'Code Cache', 'GPUCache', 'DawnCache', 'DawnGraphiteCache', 'DawnWebGPUCache')),
+    'desktop-history': ('desktop-history', ('claude-code-sessions',)),
+    'desktop-extras': ('desktop-extras', ()),
     'desktop-persistent': ('persistent', ('',)),
+    'ide-claude-storage': ('ide-storage', ()),
 }
+HOME_SCOPED_KINDS = frozenset(('cli-identity', 'cli-extra-traces', 'desktop-extras', 'ide-claude-storage'))
+IDE_APP_DIRS = ('Code', 'Code - Insiders', 'Cursor', 'Windsurf', 'Antigravity')
 CATEGORIES = tuple(sorted({v[0] for v in KINDS.values()}))
 
 
@@ -180,7 +197,7 @@ def _scan(c, value, counter=None, depth=0):
     root_device = root.lstat().st_dev
     def visit(p, relative, level):
         c.require(level <= MAX_DEPTH, 'CLEANUP_DEPTH_EXCEEDED')
-        c.require(p.name not in ('.git', '.codex'), 'CLEANUP_SOURCE_OR_CODEX_PROTECTED')
+        c.require(p.name.casefold() not in ('.git', '.codex', '.agents'), 'CLEANUP_SOURCE_OR_CODEX_PROTECTED')
         before = p.lstat()
         c.require(not stat.S_ISLNK(before.st_mode) and not (getattr(before, 'st_file_attributes', 0) & 0x400), 'CLEANUP_LINK_REJECTED')
         c.require(before.st_dev == root_device, 'CLEANUP_MOUNT_BOUNDARY_REJECTED')
@@ -273,6 +290,216 @@ def _load(c, folder, name, pin):
     return folder, value
 
 
+def mac_writer(line):
+    path = line.strip().strip('"').lower()
+    name = Path(path).name
+    return (name in ('claude', 'claude.exe', 'claude-code', 'claude-code.exe')
+            or name.startswith('claude helper') or '/claude.app/' in path
+            or re.fullmatch(r'[0-9]+[.][0-9]+[.][0-9]+(?:[-+][a-z0-9.-]+)?', name) is not None
+            or '/claude/versions/' in path)
+
+
+def ensure_space(c, parent, budget):
+    # Independent copy plus journals, metadata and working headroom. Recheck at write time.
+    extra = budget['bytes'] + budget['items'] * 8192 + 32 * 1024 * 1024
+    c.require(shutil.disk_usage(parent).free >= extra, 'CLEANUP_INSUFFICIENT_BACKUP_SPACE')
+    return extra
+
+
+def _identity_has_mcp(data):
+    """Detect both top-level and per-project MCP configurations inside ~/.claude.json."""
+    if not isinstance(data, dict):
+        return False
+    top = data.get('mcpServers')
+    if isinstance(top, dict) and top:
+        return True
+    projects = data.get('projects')
+    if isinstance(projects, dict):
+        for entry in projects.values():
+            if not isinstance(entry, dict):
+                continue
+            pmcp = entry.get('mcpServers')
+            if isinstance(pmcp, dict) and pmcp:
+                return True
+            enabled = entry.get('enabledMcpjsonServers')
+            if isinstance(enabled, list) and enabled:
+                return True
+    return False
+
+
+UUID_RE = re.compile(r'^[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$')
+UUID_JSONL_RE = re.compile(r'^[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\.jsonl$')
+AGENT_ARTIFACT_RE = re.compile(r'^agent-[0-9A-Za-z._-]+\.(?:jsonl|meta\.json)$')
+TOOL_RESULT_RE = re.compile(r'^(?:(?:toolu_|call_|mcp_)[0-9A-Za-z._-]+|[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})\.(?:txt|json)$')
+def _is_blocked_entry(st):
+    return stat.S_ISLNK(st.st_mode) or bool(getattr(st, 'st_file_attributes', 0) & 0x400)
+
+
+def _is_claude_memory_markdown(path):
+    """Recognise MEMORY.md or any (ASCII/UTF-8/Chinese) .md carrying Claude auto-memory YAML frontmatter."""
+    if path.name == 'MEMORY.md':
+        return True
+    if not path.name.lower().endswith('.md'):
+        return False
+    try:
+        fd = os.open(str(path), os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0))
+        with os.fdopen(fd, 'rb') as stream:
+            head = stream.read(2048)
+        lines = head.decode('utf-8-sig').splitlines()
+    except (OSError, UnicodeError):
+        return False
+    if not lines or lines[0].strip() != '---':
+        return False
+    has_name = False
+    has_type = False
+    for line in lines[1:]:
+        if line.strip() == '---':
+            return has_name and has_type
+        if ':' not in line:
+            continue
+        k, v = line.split(':', 1)
+        k, v = k.strip().lower(), v.strip().strip('"\'').lower()
+        if k == 'name' and v:
+            has_name = True
+        elif k == 'type' and v in ('user', 'feedback', 'project', 'reference'):
+            has_type = True
+    return False
+
+
+def _validate_memory_dir(c, folder, counter):
+    for child in folder.iterdir():
+        counter['seen'] += 1
+        c.require(counter['seen'] <= MAX_ITEMS, 'CLEANUP_BUDGET_EXCEEDED')
+        st = child.lstat()
+        if _is_blocked_entry(st) or not stat.S_ISREG(st.st_mode):
+            return False
+        if not _is_claude_memory_markdown(child):
+            return False
+    return True
+
+
+def _validate_session_subdir(c, folder, counter):
+    for child in folder.iterdir():
+        counter['seen'] += 1
+        c.require(counter['seen'] <= MAX_ITEMS, 'CLEANUP_BUDGET_EXCEEDED')
+        st = child.lstat()
+        if _is_blocked_entry(st):
+            return False
+        name = child.name
+        if stat.S_ISREG(st.st_mode):
+            if UUID_JSONL_RE.match(name) or AGENT_ARTIFACT_RE.match(name) or name == 'sessions-index.json':
+                continue
+            return False
+        if stat.S_ISDIR(st.st_mode):
+            if name == 'subagents':
+                for sub in child.iterdir():
+                    counter['seen'] += 1
+                    c.require(counter['seen'] <= MAX_ITEMS, 'CLEANUP_BUDGET_EXCEEDED')
+                    sst = sub.lstat()
+                    if _is_blocked_entry(sst) or not stat.S_ISREG(sst.st_mode) or not AGENT_ARTIFACT_RE.match(sub.name):
+                        return False
+                continue
+            if name == 'tool-results':
+                for sub in child.iterdir():
+                    counter['seen'] += 1
+                    c.require(counter['seen'] <= MAX_ITEMS, 'CLEANUP_BUDGET_EXCEEDED')
+                    sst = sub.lstat()
+                    if _is_blocked_entry(sst) or not stat.S_ISREG(sst.st_mode) or not TOOL_RESULT_RE.match(sub.name):
+                        return False
+                continue
+            return False
+        return False
+    return True
+
+
+def _is_recognised_project_bucket(c, bucket):
+    """Require at least one UUID session file AND recursively reject any non-Claude work file inside."""
+    if not bucket.is_dir():
+        return False
+    recognised = False
+    counter = {'seen': 0}
+    for child in bucket.iterdir():
+        counter['seen'] += 1
+        c.require(counter['seen'] <= MAX_ITEMS, 'CLEANUP_BUDGET_EXCEEDED')
+        st = child.lstat()
+        if _is_blocked_entry(st):
+            return False
+        name = child.name
+        if stat.S_ISREG(st.st_mode):
+            if UUID_JSONL_RE.match(name):
+                recognised = True
+                continue
+            if AGENT_ARTIFACT_RE.match(name) or name == 'sessions-index.json':
+                continue
+            return False
+        if stat.S_ISDIR(st.st_mode):
+            if name == 'memory':
+                if not _validate_memory_dir(c, child, counter):
+                    return False
+                continue
+            if UUID_RE.match(name):
+                if not _validate_session_subdir(c, child, counter):
+                    return False
+                continue
+            return False
+        return False
+    return recognised
+
+
+def _match_home_scoped(c, kind, p, host, allowed=(), existing=True):
+    home = host.home_root(c)
+    if kind == 'cli-identity':
+        c.require(p.parent == home and re.fullmatch(
+            r'\.claude\.json(?:\.backup(?:\.\d+)?)?', p.name) is not None,
+            'CLEANUP_ROOT_OUTSIDE_TYPED_SCOPE')
+        if existing:
+            st = p.lstat()
+            c.require(stat.S_ISREG(st.st_mode), 'CLEANUP_IDENTITY_FILE_REQUIRED')
+            if 'configuration' not in allowed:
+                c.require(st.st_size <= MAX_DOCUMENT, 'CLEANUP_IDENTITY_UNVERIFIED_REQUIRES_CONFIGURATION_OPT_IN')
+                try:
+                    data = c.load_json(c.read_bytes(p, MAX_DOCUMENT))
+                except Exception:
+                    raise c.SetupError('CLEANUP_IDENTITY_UNVERIFIED_REQUIRES_CONFIGURATION_OPT_IN') from None
+                if _identity_has_mcp(data):
+                    raise c.SetupError('CLEANUP_IDENTITY_CONTAINS_MCP_REQUIRES_CONFIGURATION_OPT_IN')
+        return
+    if kind == 'cli-extra-traces':
+        allowed_paths = [home / '.config' / 'claude-code']
+        if os.name != 'nt':
+            allowed_paths.extend((home / '.cache' / 'claude-cli-nodejs', home / '.local' / 'state' / 'claude'))
+        c.require(p in allowed_paths, 'CLEANUP_ROOT_OUTSIDE_TYPED_SCOPE')
+        return
+    if kind == 'desktop-extras':
+        if os.name == 'nt':
+            local = host.local_root(c)
+            c.require(p == local / 'Claude', 'CLEANUP_ROOT_OUTSIDE_TYPED_SCOPE')
+            return
+        lib = home / 'Library'
+        exact = (
+            lib / 'Preferences' / 'com.anthropic.claudefordesktop.plist',
+            lib / 'Caches' / 'com.anthropic.claudefordesktop',
+            lib / 'Caches' / 'com.anthropic.claudefordesktop.ShipIt',
+            lib / 'Logs' / 'Claude',
+            lib / 'WebKit' / 'com.anthropic.claudefordesktop',
+            lib / 'HTTPStorages' / 'com.anthropic.claudefordesktop',
+            lib / 'Saved Application State' / 'com.anthropic.claudefordesktop.savedState',
+        )
+        byhost_ok = (p.parent == lib / 'Preferences' / 'ByHost' and re.fullmatch(
+            r'com\.anthropic\.claudefordesktop\.[0-9A-Fa-f-]+\.plist', p.name) is not None)
+        c.require(p in exact or byhost_ok, 'CLEANUP_ROOT_OUTSIDE_TYPED_SCOPE')
+        return
+    if kind == 'ide-claude-storage':
+        if os.name == 'nt':
+            base = host.roaming_root(c)
+        else:
+            base = home / 'Library' / 'Application Support'
+        allowed = tuple(base / app / 'User' / 'globalStorage' / 'anthropic.claude-code' for app in IDE_APP_DIRS)
+        c.require(p in allowed, 'CLEANUP_ROOT_OUTSIDE_TYPED_SCOPE')
+        return
+    raise c.SetupError('CLEANUP_ROOT_KIND_INVALID')
+
+
 class NativeHost:
     """Fixed command host; explicit API fixtures may substitute it only in tests."""
     def binding(self):
@@ -282,10 +509,25 @@ class NativeHost:
         c.require((platform.system(), os.name) in (('Darwin', 'posix'), ('Windows', 'nt')),
                   'CLEANUP_NATIVE_PLATFORM_UNSUPPORTED')
 
+    def home_root(self, c):
+        return windows.known_folder(c, 'profile') if os.name == 'nt' else Path.home()
+
+    def local_root(self, c):
+        home = self.home_root(c)
+        local = windows.known_folder(c, 'local')
+        c.require(home in local.parents, 'CLEANUP_WINDOWS_LOCAL_OUTSIDE_PROFILE')
+        return local
+
+    def roaming_root(self, c):
+        home = self.home_root(c)
+        roaming = windows.known_folder(c, 'roaming')
+        c.require(home in roaming.parents, 'CLEANUP_WINDOWS_ROAMING_OUTSIDE_PROFILE')
+        return roaming
+
     def validate_scope(self, c, request):
         """Only the current selected CLI root and fixed Desktop locations mutate."""
         self.supported(c)
-        home = windows.known_folder(c, 'profile') if os.name == 'nt' else Path.home()
+        home = self.home_root(c)
         configured = os.environ.get('CLAUDE_CONFIG_DIR')
         expected = Path(configured).expanduser().absolute() if configured else home / '.claude'
         if request.get('config_root') is not None:
@@ -294,11 +536,19 @@ class NativeHost:
             c.require(Path(request['config_root']) == expected, 'CLEANUP_EFFECTIVE_CONFIG_ROOT_MISMATCH')
         if request.get('desktop_root') is not None:
             if os.name == 'nt':
-                roaming = windows.known_folder(c, 'roaming')
-                c.require(home in roaming.parents, 'CLEANUP_WINDOWS_ROAMING_OUTSIDE_PROFILE')
+                roaming = self.roaming_root(c)
+                local = self.local_root(c)
                 allowed = (roaming / 'Claude',)
+                # Newly recognised Local/MSIX roots may supply desktop-history or cache only.
+                if all(x['kind'] != 'desktop-persistent' for x in request['roots']):
+                    allowed += (local / 'Claude-Data' / 'claude_pzs8sxrjxfjjc',
+                                local / 'Packages' / 'Claude_pzs8sxrjxfjjc' / 'LocalCache' / 'Roaming' / 'Claude')
             else:
-                allowed = (home / 'Library/Application Support/Claude', home / 'Library/Caches/Claude')
+                allowed = (home / 'Library/Application Support/Claude',
+                           home / 'Library/Application Support/Claude-3p',
+                           home / 'Library/Application Support/claude-code-desktop',
+                           home / 'Library/Application Support/com.anthropic.claudefordesktop',
+                           home / 'Library/Caches/Claude')
             c.require(Path(request['desktop_root']) in allowed, 'CLEANUP_DESKTOP_ROOT_UNSUPPORTED')
 
     def guard(self, c):
@@ -319,12 +569,11 @@ class NativeHost:
         except (OSError, UnicodeError, subprocess.SubprocessError):
             raise c.SetupError('CLEANUP_PROCESS_STATE_UNAVAILABLE') from None
         for line in text.splitlines():
-            name = Path(line.strip().split('","')[0].strip('"')).name.lower()
-            c.require(not (name in ('claude', 'claude.exe', 'claude-code', 'claude-code.exe') or
-                           name.startswith('claude helper') or '/claude.app/' in line.lower()), 'CLEANUP_TARGET_WRITER_RUNNING')
+            c.require(not mac_writer(line), 'CLEANUP_TARGET_WRITER_RUNNING')
 
 
-def _validate_request(c, request, allowed, existing=True):
+def _validate_request(c, request, allowed, existing=True, host=None):
+    host = host or NativeHost()
     c.require(type(request) is dict and set(request) <= {'schema', 'target_alias', 'config_root', 'desktop_root', 'roots', 'protected'} and
               request.get('schema') == 'claude-cleanup-scope/1', 'CLEANUP_SCOPE_INVALID')
     _alias(c, request.get('target_alias'))
@@ -343,22 +592,42 @@ def _validate_request(c, request, allowed, existing=True):
     for key in ('config_root', 'desktop_root'):
         if request.get(key) is not None:
             contexts[key] = scope_path(request[key], directory=True, missing=not existing)
-            c.require(contexts[key] != Path.home() and len(contexts[key].parts) > 2, 'CLEANUP_WHOLE_HOME_REJECTED')
+            c.require(contexts[key] != host.home_root(c) and len(contexts[key].parts) > 2, 'CLEANUP_WHOLE_HOME_REJECTED')
     requested_protected = request.get('protected', [])
     c.require(type(requested_protected) is list and len(requested_protected) <= 64, 'CLEANUP_PROTECTED_SCOPE_INVALID')
     protected = [scope_path(x, missing=True) for x in requested_protected]
     # These are protection identities, not an invitation to scan the whole home.
-    homes = (Path.home(), windows.known_folder(c, 'profile')) if os.name == 'nt' else (Path.home(),)
+    homes = (Path.home(), host.home_root(c))
     protected += [home / name for home in dict.fromkeys(homes) for name in ('.codex', '.agents')]
     selected = []
     for row in roots:
         c.require(type(row) is dict and set(row) == {'kind', 'path'} and row['kind'] in KINDS, 'CLEANUP_ROOT_KIND_INVALID')
         category, suffixes = KINDS[row['kind']]
         c.require(category in allowed, 'CLEANUP_CATEGORY_NOT_SELECTED')
-        context = contexts.get('config_root' if row['kind'].startswith('cli-') else 'desktop_root')
-        c.require(context is not None, 'CLEANUP_CONTEXT_REQUIRED')
         p = scope_path(row['path'], missing=not existing)
-        c.require(any(p == context / suffix for suffix in suffixes), 'CLEANUP_ROOT_OUTSIDE_TYPED_SCOPE')
+        if row['kind'] in HOME_SCOPED_KINDS:
+            _match_home_scoped(c, row['kind'], p, host, allowed=allowed, existing=existing)
+        else:
+            context = contexts.get('config_root' if row['kind'].startswith('cli-') else 'desktop_root')
+            c.require(context is not None, 'CLEANUP_CONTEXT_REQUIRED')
+            if row['kind'] == 'cli-project-history':
+                c.require(p.parent == context / 'projects' and p.name not in ('', '.', '..')
+                          and not p.name.startswith('.') and (not existing or p.is_dir()),
+                          'CLEANUP_PROJECT_BUCKET_REQUIRED')
+                # Never infer arbitrary directories as Claude sessions from their name.
+                if existing:
+                    c.require(_is_recognised_project_bucket(c, p), 'CLEANUP_UNRECOGNISED_PROJECT_BUCKET')
+            else:
+                c.require(any(p == context / suffix for suffix in suffixes), 'CLEANUP_ROOT_OUTSIDE_TYPED_SCOPE')
+                if existing and row['kind'] == 'cli-history' and p == context / 'projects':
+                    c.require(p.is_dir(), 'CLEANUP_PROJECT_BUCKET_REQUIRED')
+                    for idx, child in enumerate(p.iterdir()):
+                        c.require(idx < MAX_ITEMS, 'CLEANUP_BUDGET_EXCEEDED')
+                        c.require(_is_recognised_project_bucket(c, child),
+                                  'CLEANUP_PROJECTS_CONTAINS_UNRECOGNISED_WORK_USE_SINGLE_BUCKET')
+                if existing and row['kind'] == 'desktop-persistent' and 'configuration' not in allowed:
+                    cfg_file = context / 'claude_desktop_config.json'
+                    c.require(not _present(cfg_file), 'CLEANUP_DESKTOP_CONTAINS_CONFIG_REQUIRES_CONFIGURATION_OPT_IN')
         c.require(not any(_overlap(p, x) for x in protected), 'CLEANUP_PROTECTED_PATH_OVERLAP')
         c.require(not any(_overlap(p, x['path_object']) for x in selected), 'CLEANUP_ROOT_OVERLAP')
         # Projects/history can contain source repositories; a Git marker always wins.
@@ -371,6 +640,8 @@ def inventory(c, config_dir, desktop_dir, target_alias, output):
     c.require(config_dir or desktop_dir, 'CLEANUP_EXPLICIT_CONTEXT_REQUIRED')
     found = []
     for kind, (category, names) in KINDS.items():
+        if kind in HOME_SCOPED_KINDS or not names:
+            continue
         source = config_dir if kind.startswith('cli-') else desktop_dir
         if source is None:
             continue
@@ -397,8 +668,10 @@ def plan(c, request, output, allowed=(), host=None):
     host.supported(c)
     allowed = set(allowed) | {'cache'}
     c.require(allowed <= set(CATEGORIES), 'CLEANUP_CATEGORY_INVALID')
-    selected, protected = _validate_request(c, request, allowed)
+    c.require(type(request) is dict and type(request.get('roots')) is list and
+              all(type(x) is dict and isinstance(x.get('kind'), str) for x in request['roots']), 'CLEANUP_SCOPE_INVALID')
     host.validate_scope(c, request)
+    selected, protected = _validate_request(c, request, allowed, host=host)
     output = _path(c, output, missing=True, directory=True)
     c.require(not any(_overlap(output, row['path_object']) for row in selected), 'CLEANUP_OUTPUT_OVERLAP')
     counter = {'items': 0, 'bytes': 0}
@@ -406,7 +679,7 @@ def plan(c, request, output, allowed=(), host=None):
     for index, row in enumerate(selected):
         p = row.pop('path_object')
         snapshot = _scan(c, p, counter)
-        c.require(not any(Path(x['relative']).name in ('.git', '.codex') for x in snapshot), 'CLEANUP_SOURCE_OR_CODEX_PROTECTED')
+        c.require(not any(Path(x['relative']).name.casefold() in ('.git', '.codex', '.agents') for x in snapshot), 'CLEANUP_SOURCE_OR_CODEX_PROTECTED')
         roots.append(dict(row, index=index, parent=_parent(c, p.parent), snapshot=snapshot))
     value = {'schema': SCHEMA, 'kind': 'plan', 'id': uuid.uuid4().hex,
              'created_at': c.now(), 'binding': host.binding(), 'target_alias': request['target_alias'],
@@ -414,6 +687,8 @@ def plan(c, request, output, allowed=(), host=None):
              'protected': [str(x) for x in protected], 'budget': counter,
              'authorization_saved': False, 'writers_exclusion': 'operator_attestation_and_detect_only',
              'node_hosted_cli_detection': 'not_guaranteed'}
+    for row in roots:
+        ensure_space(c, Path(row['path']).parent, counter)
     c.require(len(c.encode(value)) <= MAX_DOCUMENT, 'CLEANUP_DOCUMENT_BUDGET_EXCEEDED')
     folder = _private_dir(c, output, create=True)
     pin = _write(c, folder / 'plan.private.json', value)
@@ -426,7 +701,7 @@ def plan(c, request, output, allowed=(), host=None):
 def _load_plan(c, folder, pin, host):
     folder, value = _load(c, folder, 'plan.private.json', pin)
     c.require(value.get('kind') == 'plan' and value.get('binding') == host.binding(), 'CLEANUP_TARGET_BINDING_CHANGED')
-    selected, _ = _validate_request(c, value.get('scope'), set(value.get('allowed_categories', [])), existing=False)
+    selected, _ = _validate_request(c, value.get('scope'), set(value.get('allowed_categories', [])), existing=False, host=host)
     c.require(len(selected) == len(value.get('roots', [])), 'CLEANUP_PLAN_INVALID')
     for index, (selected_root, root) in enumerate(zip(selected, value['roots'])):
         c.require(root.get('path') == str(selected_root['path_object']) and root.get('kind') == selected_root['kind'] and
@@ -538,7 +813,16 @@ def _move(c, source, target, expected, source_parent, target_parent, mover):
     elif os.name == 'nt':
         windows.move(c, source, target, expected, source_parent, target_parent, (MAX_ITEMS, MAX_BYTES, MAX_DEPTH))
     else:
-        os.rename(source, target)
+        import ctypes
+        c.require(platform.system() == 'Darwin', 'CLEANUP_EXCLUSIVE_RENAME_REQUIRED')
+        try:
+            rename = ctypes.CDLL('/usr/lib/libSystem.B.dylib', use_errno=True).renamex_np
+        except (AttributeError, OSError):
+            raise c.SetupError('CLEANUP_EXCLUSIVE_RENAME_REQUIRED') from None
+        rename.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint]
+        rename.restype = ctypes.c_int
+        # RENAME_EXCL on Darwin: an intervening regular file must not be overwritten.
+        c.require(rename(os.fsencode(source), os.fsencode(target), 4) == 0, 'CLEANUP_EXCLUSIVE_RENAME_FAILED')
 
 
 def quarantine(c, folder, pin, output, allow=False, stopped=False, host=None, mover=None):
@@ -547,6 +831,7 @@ def quarantine(c, folder, pin, output, allow=False, stopped=False, host=None, mo
     c.require(allow and stopped, 'CLEANUP_CURRENT_WRITE_AND_STOPPED_CONFIRMATION_REQUIRED')
     folder, value = _load_plan(c, folder, pin, host)
     host.validate_scope(c, value['scope'])
+    _validate_request(c, value['scope'], set(value['allowed_categories']), existing=True, host=host)
     try:
         created = dt.datetime.fromisoformat(value['created_at'])
         current = dt.datetime.fromisoformat(c.now())
@@ -566,6 +851,7 @@ def quarantine(c, folder, pin, output, allow=False, stopped=False, host=None, mo
     counter = {'items': 0, 'bytes': 0}
     for row in value['roots']:
         c.require(_parent(c, Path(row['path']).parent) == row['parent'] and _scan(c, row['path'], counter) == row['snapshot'], 'CLEANUP_SOURCE_CHANGED')
+    ensure_space(c, output.parent, counter)
     dest = _private_dir(c, output, create=True)
     for name in ('backup', 'quarantine', 'journal'):
         _private_dir(c, dest / name, create=True)

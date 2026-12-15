@@ -1,7 +1,7 @@
 {
   "schema": "claude-setup-ai-domains/1",
-  "revision": "2026-10-20.1",
-  "reviewed_on": "2026-10-20",
+  "revision": "2026-12-16.1",
+  "reviewed_on": "2026-12-16",
   "suffixes": [
     "claude.ai", "claude.com", "anthropic.com", "claudeusercontent.com", "claudemcpcontent.com",
     "openai.com", "chatgpt.com", "oaistatic.com", "oaiusercontent.com", "oaistatsig.com"
@@ -10,6 +10,10 @@
     "cdn.openaimerge.com", "cdn.workos.com", "challenges.cloudflare.com",
     "forwarder.workos.com", "frontend-apps-multi-region.workos.com", "humb.apple.com",
     "images.workoscdn.com", "js.intercomcdn.com", "js.stripe.com",
+    "api.stripe.com", "m.stripe.network", "m.stripe.com", "q.stripe.com",
+    "r.stripe.com", "b.stripecdn.com",
+    "api.statsig.com", "events.statsigapi.net",
+    "inquiry.withpersona.com", "api.withpersona.com",
     "o207216.ingest.sentry.io", "o33249.ingest.sentry.io", "rum.browser-intake-datadoghq.com",
     "setup.workos.com", "workos.imgix.net", "http-intake.logs.us5.datadoghq.com",
     "browser-intake-us5-datadoghq.com"

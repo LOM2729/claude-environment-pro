@@ -25,7 +25,7 @@ class IntakeScenarios(unittest.TestCase):
         out = intake.assess(c, s)
         self.assertEqual(out['status'], 'ready_for_plan')
         self.assertIsNone(out['next_question'])
-        self.assertEqual(out['references'], ['browser-cleanup.md'])
+        self.assertEqual(out['references'], ['deep-cleanup-and-ban-triage.md', 'browser-cleanup.md'])
         self.assertFalse(out['action_authorized'])
         self.assertFalse(out['actions_executed'])
 
@@ -44,7 +44,7 @@ class IntakeScenarios(unittest.TestCase):
         self.assertTrue(out['explanation_available'])
         self.assertIsNone(out['next_question'])
         self.assertFalse(out['action_authorized'])
-        self.assertEqual(out['references'], ['deployment-routes.md'])
+        self.assertEqual(out['references'], ['five-step-setup.md', 'execution-capabilities.md'])
 
     def test_known_answers_are_reused_and_unknown_is_not_asked_again(self):
         s = intake.start(c, 'diagnose')
@@ -102,7 +102,7 @@ class IntakeScenarios(unittest.TestCase):
                           [fact('payment_channel', 'apple'), fact('billing_issue', 'missing_entitlement')])
         out = intake.assess(c, s)
         self.assertEqual(out['status'], 'ready_for_plan')
-        self.assertEqual(out['references'], ['billing-checks.md'])
+        self.assertEqual(out['references'], ['anti-ban-guide.md', 'incident-and-cleanup.md'])
         self.assertNotIn('route', out['missing_fields'])
 
     def test_remote_local_route_is_not_reported_ready(self):

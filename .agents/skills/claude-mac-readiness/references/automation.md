@@ -2,7 +2,7 @@
 
 `scripts/claude_setup.py` 是跨平台统一入口，Python 3.9+。Windows 原生采集由同目录 `collect_windows.ps1` 完成，使用系统 Windows PowerShell；不绕过执行策略。YAML 分析另需 `PyYAML==6.0.3`，其他 JSON、Shadowrocket、采集和报告功能只用 Python 标准库。
 
-教程扩展使用 `tutorial-check --config <实际文件> --node <指定节点> --out <新报告目录>` 逐项核对静态覆盖，保留实际流量未完成；见 [教程覆盖表](tutorial-coverage.md)。`connection-check` 和 `connection-plan` 按已确认内核准备保活及适用外层指纹，见 [连接设置](connection-reuse.md)。这些命令不联网、不导入、不重启，详细结果留本机，对客户只展示简短摘要。
+教程扩展使用 `tutorial-check --config <实际文件> --node <指定节点> --out <新报告目录>` 逐项核对静态覆盖，保留实际流量未完成；见 教程覆盖表。`connection-check` 和 `connection-plan` 按已确认内核准备保活及适用外层指纹，见 [连接设置](connection-reuse.md)。这些命令不联网、不导入、不重启，详细结果留本机，对客户只展示简短摘要。
 
 ## 先检查运行条件
 
@@ -134,7 +134,7 @@ Codex 根据本轮真实请求重复填写 `review-template --required-item <TAS
 
 `workflow-save` 必须传 `--scope-file <本轮范围说明.md>`；由 Codex 记录实际产品／入口、必保业务、指定节点、保留项、本轮必需／后续验收和未知问题，客户不填模板。绑定文件的路径与SHA-256，继续说明与私有索引首先指向它；恢复先读范围，材料改变／缺失则未完成并重新核对，不能恢复授权或默认扩围。`workflow-save`／`workflow-resume` 的完整参数和示例见 [私有进度与继续](workflow-progress.md)。记录本轮五步阶段、准确下一步、等待对象和指定材料摘要，生成离线继续说明；恢复只核对，不应用、启动或联网。配置／目标／材料变化先审阅，保存记录不恢复授权或旧DNS核验，继续AI前始终重新核验当前网络。
 
-生成的 `report.html` 采用统一 [离线检查面板](report-dashboard.md)，当前必需项展开、补充项折叠；重新打开不会刷新检查或启动应用。
+生成的 `report.html` 采用统一 离线检查面板，当前必需项展开、补充项折叠；重新打开不会刷新检查或启动应用。
 
 ## 已有小火箭配置的快速准备
 

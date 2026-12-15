@@ -12,14 +12,19 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 EXTRA_RUNTIME = ('exit_path.py', 'mac_watch.py', 'mac_pin.py', 'exit_barrier.py', 'exit_lock_task.ps1', 'exit_lock_firewall.ps1', 'exit_lock_proxy.js', 'exit_lock.py', 'exit_lock_check.js', 'exit_lock_gate.js', 'exit_lock_gate.css',
                  'exit_lock_blocked.html', 'intake_flow.py', 'browser_webrtc.py', 'browser_webrtc.html', 'skill_updates.py',
-                 'scoped_cleanup.py', 'windows_cleanup.py', 'native_client.py', 'system_guard.py',
+                 'scoped_cleanup.py', 'windows_cleanup.py', 'deep_audit.py', 'native_client.py', 'system_guard.py',
                  'system_guard_windows.ps1', 'remote_setup.py', 'guard_handoff.py')
-COMMON_REFS = ('guardian-integration.md', 'timezone-policy.md', 'deployment-routes.md', 'account-preparation.md', 'incident-and-cleanup.md', 'billing-checks.md', 'change-confirmation.md', 'customer-setup.md',
-               'evidence-sources.md', 'execution-paths.md', 'guided-workflow.md',
-               'locale-and-language.md', 'proxy-import.md', 'score-check.md', 'automation.md', 'automatic-configuration.md', 'ai-dedicated-routing.md', 'lifecycle-checks.md', 'recovery-and-acceptance.md', 'workflow-progress.md', 'report-dashboard.md', 'five-step-setup.md', 'unified-ipv4.md', 'domestic-video-udp.md', 'shadowrocket-domestic.md', 'service-routing-checks.md', 'tutorial-coverage.md', 'connection-reuse.md')
-COMMON_REFS += ('exit-path.md', 'exit-lock.md', 'browser-cleanup.md', 'client-cleanup.md', 'workflow-methods.md', 'source-index.md', 'execution-capabilities.md', 'mobile-guidance.md', 'trace-and-illegal-cleanup.md', 'anti-ban-guide.md')
+COMMON_REFS = (
+    'deep-cleanup-and-ban-triage.md', 'client-cleanup.md', 'browser-cleanup.md',
+    'trace-and-illegal-cleanup.md', 'anti-ban-guide.md', 'incident-and-cleanup.md',
+    'five-step-setup.md', 'automatic-configuration.md', 'ai-dedicated-routing.md',
+    'unified-ipv4.md', 'domestic-video-udp.md', 'shadowrocket-domestic.md',
+    'service-routing-checks.md', 'proxy-import.md', 'exit-lock.md', 'exit-path.md',
+    'connection-reuse.md', 'recovery-and-acceptance.md', 'execution-capabilities.md',
+    'automation.md', 'change-confirmation.md', 'lifecycle-checks.md', 'workflow-progress.md',
+)
 ROOT_FILES = ('固定出口保护-绑定换绑卸载.txt', '点我先看-3分钟上手指南.txt', '配完必看-日常使用注意事项.txt', 'START-HERE.md', '启动提示词.txt', '自动配置启动提示词.txt', '国产AI工具通用提示词.txt', 'AGENTS.md', 'README.md', 'LICENSE', 'requirements.txt',
-              'VERSION', '客户配置/放置说明.txt', '交付记录/记录说明.txt', 'docs/assets/wechat-qr.jpg')
+              'VERSION', '客户配置/放置说明.txt', '交付记录/记录说明.txt')
 BINARY_SUFFIXES = {'.jpg', '.jpeg', '.png', '.webp', '.ico', '.icns'}
 
 
@@ -27,7 +32,7 @@ def files():
     result = list(ROOT_FILES)
     for system in ('mac', 'windows'):
         base = f'.agents/skills/claude-{system}-readiness/'
-        extras = ('mac-pin.md', 'article-claims.md', 'mac-checks.md', 'related-source-review.md') if system == 'mac' else ('claim-review.md', 'windows-checks.md')
+        extras = ('mac-pin.md', 'mac-checks.md') if system == 'mac' else ('windows-checks.md',)
         result += [base + x for x in ('SKILL.md', 'assets/customer-checklist.md', 'assets/report-template.md',
                                      'scripts/claude_setup.py', 'scripts/config_recovery.py', 'scripts/lifecycle_acceptance.py', 'scripts/workflow_progress.py', 'scripts/report_dashboard.py', 'scripts/ai_routing.py', 'scripts/claude_group.py', 'scripts/community_routing.py', 'scripts/community_snapshot.json', 'scripts/COMMUNITY-DATA-LICENSE.txt', 'scripts/connection_reuse.py', 'scripts/connection_workflow.py', 'scripts/ai_domains.json', 'scripts/network_checks.py', 'scripts/dns_readiness.py', 'scripts/shadow_domestic.py', 'scripts/domestic_policy.py', 'scripts/domestic_cn.list', 'scripts/domestic_video.list', 'scripts/domestic_sources.json', 'scripts/DOMESTIC-DATA-LICENSE.txt', 'scripts/unified_policy.py', 'scripts/contact_checks.py', 'scripts/ipv6_scope.py', 'scripts/check_ipv6_binding.ps1', 'scripts/readiness_lifecycle.py', 'scripts/collect_dns_identity.ps1', 'scripts/collect_windows.ps1', 'scripts/requirements.txt')]
         result += [base + 'scripts/' + name for name in EXTRA_RUNTIME]
@@ -86,9 +91,10 @@ def build():
             target = kit / relative
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / relative, target)
-        info = {'name': 'Claude 环境检测', 'version': version,
+        info = {'name': 'Claude 环境配置与深度清理', 'version': version,
+                'scope': 'cleanup_and_environment_setup_only',
                 'repository': 'https://github.com/LOM2729/claude-environment-pro',
-                'capabilities': ['pinned_exit_path_verification', 'mac_clash_quit_watch', 'mac_scoped_proxy_pin', 'opt_in_claude_app_barrier', 'opt_in_claude_exit_lock', 'offline_binary_status_dashboard', 'bound_workflow_checkpoint_and_resume', 'mode_aware_customer_reports', 'scoped_config_file_recovery', 'per_event_lifecycle_acceptance', 'baseline_drift_review', 'opt_in_network_probes', 'fresh_preflight_and_opt_in_launch', 'ai_proxy_only_candidate_and_audit', 'codex_batch_configuration_workflow', 'local_metadata_collection', 'offline_reports', 'private_config_diff', 'content_readback_verification', 'task_specific_offline_intake', 'browser_profile_webrtc_probe', 'pinned_skill_update_comparison', 'scoped_mac_data_quarantine', 'native_clash_rules_adapter', 'opt_in_native_system_guard', 'reviewed_linux_remote_deployment'],
+                'capabilities': ['deep_hidden_trace_audit', 'ban_triage_diagnostics', 'project_bucket_and_deep_workfile_protection', 'top_level_and_project_mcp_guard', 'stripe_statsig_kyc_routing_coverage', 'sniffer_and_tls_fingerprint_advisories', 'pinned_exit_path_verification', 'mac_clash_quit_watch', 'mac_scoped_proxy_pin', 'opt_in_claude_app_barrier', 'opt_in_claude_exit_lock', 'offline_binary_status_dashboard', 'bound_workflow_checkpoint_and_resume', 'mode_aware_customer_reports', 'scoped_config_file_recovery', 'per_event_lifecycle_acceptance', 'baseline_drift_review', 'opt_in_network_probes', 'fresh_preflight_and_opt_in_launch', 'ai_proxy_only_candidate_and_audit', 'codex_batch_configuration_workflow', 'local_metadata_collection', 'offline_reports', 'private_config_diff', 'content_readback_verification', 'task_specific_offline_intake', 'browser_profile_webrtc_probe', 'pinned_skill_update_comparison', 'scoped_mac_data_quarantine', 'native_clash_rules_adapter', 'opt_in_native_system_guard', 'reviewed_linux_remote_deployment'],
                 'system_config_apply': 'explicit_reviewed_guard_or_remote_plan_only',
                 'default_system_changes': False, 'native_acceptance': 'not_run', 'active_network_probes': 'explicit_plan_and_opt_in_only',
                 'text_config_apply': 'explicit_exact_plan_only_no_client_reload',

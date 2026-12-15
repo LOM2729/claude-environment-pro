@@ -12,6 +12,18 @@ TRANSPORTS = {'http', 'socks5', 'ss', 'ssr', 'vmess', 'vless', 'trojan', 'hyster
 FORBIDDEN_SUFFIXES = {'com', 'net', 'org', 'cloudflare.com', 'google.com', 'amazonaws.com',
                       'workos.com', 'stripe.com', 'sentry.io', 'github.com', 'datadoghq.com',
                       'intercom.io', 'intercomcdn.com', 'sendgrid.net'}
+LEGACY_EXACT_HOSTS_V023 = (
+    'cdn.openaimerge.com', 'cdn.workos.com', 'challenges.cloudflare.com',
+    'forwarder.workos.com', 'frontend-apps-multi-region.workos.com', 'humb.apple.com',
+    'images.workoscdn.com', 'js.intercomcdn.com', 'js.stripe.com',
+    'o207216.ingest.sentry.io', 'o33249.ingest.sentry.io', 'rum.browser-intake-datadoghq.com',
+    'setup.workos.com', 'workos.imgix.net', 'http-intake.logs.us5.datadoghq.com',
+    'browser-intake-us5-datadoghq.com',
+)
+
+
+def legacy_catalog_v023(data):
+    return {'suffixes': list(data['suffixes']), 'exact_hosts': list(LEGACY_EXACT_HOSTS_V023)}
 
 
 def catalog(c):

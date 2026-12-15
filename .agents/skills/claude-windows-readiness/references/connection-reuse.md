@@ -27,4 +27,4 @@ Windows 审阅教程时，从实际运行的代理核心及选中节点读回保
 
 TLS 指纹只核对实际协议、内核和版本支持的外层字段；不将外层 Chrome 指纹宣称成 Claude Code 内层 TLS 变成 Chrome，不关闭证书校验，不修改服务端要求。并发数量按客户任务、服务额度和实际限流调整；文章的“单 IP 不超过 5 个”作为社区起步建议，不能作为官方阈值或自动切换多个出口的理由。
 
-依据：[Mihomo 通用配置](https://wiki.metacubex.one/config/general/)、[Claude Code 网络配置](https://code.claude.com/docs/en/network-config)。文章的稳定性经验见 [逐项覆盖表](tutorial-coverage.md)，与官方机制分开标注。报告状态仍只有已完成/未完成。
+依据：[Mihomo 通用配置](https://wiki.metacubex.one/config/general/)、[Claude Code 网络配置](https://code.claude.com/docs/en/network-config)。文章的稳定性经验见 逐项覆盖表，与官方机制分开标注。报告状态仍只有已完成/未完成。

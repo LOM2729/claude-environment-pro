@@ -14,9 +14,14 @@ EXACT = ('anthropic.com.cdn.cloudflare.net', 'servd-anthropic-website.b-cdn.net'
          'anthropic.auth0.com', 'anthropic-com.ghost.io', 'cdn.usefathom.com')
 SHARED = ('sentry.io', 'statsigapi.net', 'intercom.io', 'intercomcdn.com')
 KEYWORDS = ('datadog', 'sentry', 'sift')
-SUPPLEMENT_REVIEWED_ON = '2026-11-19'
-SUPPLEMENTAL_EXACT = ('maps.googleapis.com', 'withpersona.com', 'frompersona.com',
-                      'r.stripe.com', 'fcmtoken.googleapis.com')
+SUPPLEMENT_REVIEWED_ON = '2026-12-16'
+LEGACY_SUPPLEMENTAL_EXACT = ('maps.googleapis.com', 'withpersona.com', 'frompersona.com',
+                             'r.stripe.com', 'fcmtoken.googleapis.com')
+SUPPLEMENTAL_EXACT = LEGACY_SUPPLEMENTAL_EXACT + (
+    'api.stripe.com', 'm.stripe.network', 'm.stripe.com', 'q.stripe.com', 'b.stripecdn.com',
+    'api.statsig.com', 'events.statsigapi.net',
+    'inquiry.withpersona.com', 'api.withpersona.com',
+)
 # API and Console inbound IPv4, confirmed in the official IP documentation.
 SUPPLEMENTAL_IPV4 = '153.61.224.0/22'
 
@@ -51,7 +56,7 @@ def expand(data, category, stack=()):
     return list(dict.fromkeys(result))
 
 
-def matches(*, include_supplements=True):
+def matches(*, include_supplements=True, legacy_supplements=False):
     data = snapshot()
     domains = expand(data, 'anthropic')
     domains += [('DOMAIN', host) for host in EXACT]
@@ -67,16 +72,17 @@ def matches(*, include_supplements=True):
             prefixes.append(str(network))
     domains += [('IP-CIDR', value) for value in prefixes]
     if include_supplements:
-        domains += [('DOMAIN', host) for host in SUPPLEMENTAL_EXACT]
+        exact_list = LEGACY_SUPPLEMENTAL_EXACT if legacy_supplements else SUPPLEMENTAL_EXACT
+        domains += [('DOMAIN', host) for host in exact_list]
         domains.append(('IP-CIDR', SUPPLEMENTAL_IPV4))
     return list(dict.fromkeys(domains))
 
 
-def guarded_rules(fmt, group, *, include_supplements=True):
+def guarded_rules(fmt, group, *, include_supplements=True, legacy_supplements=False):
     protocol = 'PROTOCOL,UDP' if fmt == 'shadowrocket' else 'NETWORK,udp'
     reject = 'REJECT-NO-DROP' if fmt == 'shadowrocket' else 'REJECT'
     rules = []
-    for kind, value in matches(include_supplements=include_supplements):
+    for kind, value in matches(include_supplements=include_supplements, legacy_supplements=legacy_supplements):
         match = kind + ',' + value
         # no-resolve must be an option on the atomic IP rule, including inside
         # the logical UDP rule. Never let an IP fallback initiate DNS resolution.

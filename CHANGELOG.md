@@ -1,5 +1,19 @@
 # 更新记录
 
+## 0.26.0 - 2026-12-16
+
+- **纯净专版定位**：聚焦「深度清理 + 环境配置与分流 + 封号 1 分钟倒查」，删去 36 份非核心文档与推广素材（0 处内部断链、0 处脚本死链），同步更新 `README.md`、`START-HERE.md`、`点我先看-3分钟上手指南.txt` 与 `配完必看-日常使用注意事项.txt`（含微信直发版）。
+- **深度隐蔽清理与防误伤加固（`scoped_cleanup.py` / `windows_cleanup.py`）**：
+  - 合并单项目分批 `cli-project-history`、Windows `LOCALAPPDATA`/`Claude-Data`/MSIX 路径、磁盘空间预检、macOS `renamex_np(RENAME_EXCL)` 与原生 CLI 进程检测；
+  - 新增 5 类严格白名单隐蔽清理：`cli-identity`、`cli-traces`、`cli-extra-traces`、`desktop-extras`、`ide-claude-storage`；
+  - 强制保护顶层及项目级 `mcpServers`、`plans`/`uploads`（独立 `cli-work-materials`）、以及 `projects`、`memory/`（识别 `MEMORY.md` 与带标准 YAML frontmatter 的中英文自动记忆）和 `<uuid>/` 深层子目录，混入普通工作文件在计划阶段提前拦截。
+- **只读深扫与 6 维封号倒查（`deep_audit.py`）**：
+  - 新增零联网、全脱敏命令 `deep-trace-scan` 与 `ban-triage`（支持 `python3 -I -B` 隔离执行），Windows 凭据管理器采用语言无关 Win32 `CredEnumerateW` 并兼容中文 `cmdkey /list`；
+  - 分流倒查严格检出全直连、子域名漏配、双 IP 分叉、多节点未固定、前置 TCP/逻辑规则遮挡与缺失精确主机，另以非阻塞 `advisories` 提醒 Mihomo `sniffer` 与 TLS `client-fingerprint`。
+- **分流与遥测补全（`ai_domains.json` / `community_routing.py` / `claude_group.py`）**：
+  - 完整保留原有全部第三方遥测与不回落直连三联死锁，补齐 Stripe Radar、Statsig 与 Persona KYC 共 10 条精确主机；兼容真实 v0.23.0 Mihomo 与小火箭配置平滑升级。
+- **统一操作规范**：配置流程中固定询问客户是否将系统时区对齐出口城市（默认保持原样不强制）；明确新建「不登录谷歌账号继续」空白独立 Chrome Profile + 邮箱手填验证码直登。
+
 ## 0.23.0 - 2026-12-14
 
 - 将客户在 Clash / 小火箭中默认看到的三个策略分组改为直观中文＋图标：`🔒 Claude 专属【固定】`、`🤖 其他 AI【固定】` 与 `🌍 日常上网【可切换】`，一眼区分可切换与固定分组。

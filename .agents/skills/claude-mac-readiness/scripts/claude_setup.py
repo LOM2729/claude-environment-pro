@@ -19,9 +19,13 @@ import sys
 import tempfile
 from types import SimpleNamespace
 
-VERSION = '0.23.0'
+_SCRIPT_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPT_DIR)
+
+VERSION = '0.26.0'
 FEATURE_MODULES = ('intake_flow', 'browser_webrtc', 'skill_updates', 'scoped_cleanup',
-                   'native_client', 'system_guard', 'remote_setup', 'exit_lock')
+                   'deep_audit', 'native_client', 'system_guard', 'remote_setup', 'exit_lock')
 FEATURE_SUPPORT = {
     'exit_lock': {'native_platforms': ['macos', 'windows'], 'profile': 'mihomo-domestic-v4',
                   'automatic_install': False, 'app_launch': False},
@@ -32,6 +36,8 @@ FEATURE_SUPPORT = {
                       'skill_targets': ['mac', 'windows'], 'automatic_install': False},
     'scoped_cleanup': {'inventory_platforms': ['macos', 'windows', 'linux'],
                        'native_write_platforms': ['macos', 'windows'], 'permanent_delete': False},
+    'deep_audit': {'platforms': ['macos', 'windows', 'linux'], 'read_only': True,
+                   'network_requests': 0, 'secret_values_read': False},
     'native_client': {'native_platforms': ['macos'], 'product': 'clash-verge-rev',
                       'versions': ['2.5.8', '2.5.10'], 'scope': 'exclusive_rules_extension'},
     'system_guard': {'native_platforms': ['macos', 'windows', 'linux'],
@@ -848,15 +854,13 @@ def render_report(raw, output, review=None, collection_digest=None):
             md += '- ' + md_text(item['title'] + '：' + item['reason']) + '\n'
     md += '\n## 原始采集信息\n\n'
     md += '\n'.join('- ' + md_text(row['title'] + '：' + row['observation']) for row in rows) + '\n'
-    usage_reminder = '日常使用提醒：保持规则模式，勿切动 Claude／其他 AI 固定分组（日常换节点只动日常上网分组），节点断联勿随手切别的机场或裸连，勿混开多代理／公司 VPN／加速器，休眠唤醒或换网等代理恢复后再开 Claude，勿覆盖配置或改 DNS／IPv6／TUN，不跨地区多端混登，遇异常先停手截图；完整 13 条细则与微信直发版见《配完必看-日常使用注意事项.txt》。'
-    md += '\n## 配后日常使用注意事项\n\n- ' + md_text(usage_reminder) + '\n'
     import report_dashboard
     page = report_dashboard.render(
         title='环境检查', checked_at=data['collected_at'], generated_at=now(), rows=rows,
         time_label='检查时间（采集记录）', current_label='本次交付' if followup_rows else '本次检查',
         metadata=(('目标别名', data['target_alias']), ('执行平台', data['platform']), ('来源', source_label)),
         notes=(caveat, '合成示例（非设备实测）' if data['evidence'] == 'synthetic_fixture' else
-               '采集时间不代替逐项核验时间；单纯采集设置不会自动标为已完成。', usage_reminder),
+               '采集时间不代替逐项核验时间；单纯采集设置不会自动标为已完成。'),
         excluded=data['excluded'])
     new_dir(output)
     write_new(Path(output) / 'report.md', md.encode('utf-8'))

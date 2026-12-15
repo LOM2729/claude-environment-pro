@@ -66,9 +66,14 @@ def normalize(c, original, fmt, node, group, catalog):
         c.require(not references, 'CLAUDE_GROUP_MANAGED_BLOCK_CHANGED')
         return base
     legacy = legacy_guarded_rules(catalog, fmt, group)
+    legacy_v023 = legacy_guarded_rules(ai.legacy_catalog_v023(catalog), fmt, group)
     variants = (
         guarded_rules(catalog, fmt, group),
+        community.guarded_rules(fmt, derived, legacy_supplements=True) + legacy_v023,
+        community.guarded_rules(fmt, derived, legacy_supplements=True) + legacy,
+        community.guarded_rules(fmt, derived, include_supplements=False) + legacy_v023,
         community.guarded_rules(fmt, derived, include_supplements=False) + legacy,
+        legacy_v023,
         legacy,
     )
     guarded = next((block for block in variants if rules[:len(block)] == block), variants[0])

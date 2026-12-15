@@ -31,10 +31,10 @@ class CapabilityCLI(unittest.TestCase):
 
     def test_every_new_module_is_discoverable_without_native_inspection(self):
         result = self.run_cli(['capabilities'])
-        self.assertEqual(len(result['features']), 8)
+        self.assertEqual(len(result['features']), 9)
         commands = {name for feature in result['features'] for name in feature['commands']}
         self.assertTrue({'exit-lock-plan', 'exit-lock-run', 'intake-assess', 'webrtc-serve', 'skill-update-check',
-                         'cleanup-restore', 'native-client-rollback', 'guard-confirm',
+                         'cleanup-restore', 'deep-trace-scan', 'ban-triage', 'native-client-rollback', 'guard-confirm',
                          'remote-rollback'} <= commands)
         self.assertFalse(result['system_changes_performed'])
         self.assertTrue(all(x['native_acceptance'] == 'not_run' for x in result['features']))

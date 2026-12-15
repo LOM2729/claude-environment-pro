@@ -50,14 +50,14 @@ QUESTIONS = {
 }
 REFERENCES = {
     'setup': ('five-step-setup.md',),
-    'diagnose': ('incident-and-cleanup.md',),
-    'cleanup': ('browser-cleanup.md', 'client-cleanup.md'),
-    'compare': ('deployment-routes.md',),
+    'diagnose': ('deep-cleanup-and-ban-triage.md', 'incident-and-cleanup.md'),
+    'cleanup': ('deep-cleanup-and-ban-triage.md', 'browser-cleanup.md', 'client-cleanup.md'),
+    'compare': ('five-step-setup.md', 'execution-capabilities.md'),
     'maintenance': ('client-cleanup.md', 'execution-capabilities.md'),
     'hardening': ('execution-capabilities.md', 'recovery-and-acceptance.md'),
-    'remote': ('deployment-routes.md', 'execution-capabilities.md'),
-    'billing': ('billing-checks.md',),
-    'subscribe': ('account-preparation.md',),
+    'remote': ('execution-capabilities.md', 'recovery-and-acceptance.md'),
+    'billing': ('anti-ban-guide.md', 'incident-and-cleanup.md'),
+    'subscribe': ('anti-ban-guide.md', 'five-step-setup.md'),
 }
 TASK_FIELDS = {
     'setup': ('platform', 'route', 'client', 'proxy', 'configuration'),
@@ -211,9 +211,9 @@ def assess(c, state):
                ('unknown', 'declined', 'deferred', 'conflict', 'stale')]
     references = list(REFERENCES.get(task, ()))
     if task == 'cleanup' and known('client'):
-        references = ['browser-cleanup.md' if known('client') == 'browser' else 'client-cleanup.md']
+        references = ['deep-cleanup-and-ban-triage.md', 'browser-cleanup.md' if known('client') == 'browser' else 'client-cleanup.md']
     if task == 'diagnose' and known('platform'):
-        name = 'mac-checks.md' if known('platform') == 'macos' else 'windows-checks.md' if known('platform') == 'windows' else 'deployment-routes.md'
+        name = 'mac-checks.md' if known('platform') == 'macos' else 'windows-checks.md' if known('platform') == 'windows' else 'deep-cleanup-and-ban-triage.md'
         references.insert(0, name)
     route_blocked = task == 'remote' and known('route') == 'local'
     if route_blocked:

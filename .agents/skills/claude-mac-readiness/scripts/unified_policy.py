@@ -18,7 +18,8 @@ def normalize(c, original, fmt, node, group, catalog):
     base = copy.deepcopy(original)
     rulekey = 'rule' if fmt == 'shadowrocket' else 'rules'
     rules = base.get(rulekey, [])
-    guarded = ai.guarded_rules(catalog, fmt, group)
+    candidates = (ai.guarded_rules(catalog, fmt, group), ai.guarded_rules(ai.legacy_catalog_v023(catalog), fmt, group))
+    guarded = next((block for block in candidates if any(rules[i:i + len(block)] == block for i in range(len(rules)))), candidates[0])
     starts = [i for i in range(len(rules)) if rules[i:i + len(guarded)] == guarded]
     c.require(len(starts) <= 1, 'UNIFIED_DUPLICATE_MANAGED_RULES')
     if starts:

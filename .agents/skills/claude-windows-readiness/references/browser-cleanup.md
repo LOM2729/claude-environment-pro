@@ -69,4 +69,4 @@
 - [Edge Cookie 管理](https://support.microsoft.com/en-us/edge/manage-cookies-in-microsoft-edge-view-allow-block-delete-and-use)、[浏览数据范围](https://support.microsoft.com/en-us/edge/view-and-delete-browser-history-in-microsoft-edge)。
 - [Safari 网站数据](https://support.apple.com/en-gb/guide/safari/sfri11471/mac)、[Firefox Cookie 与站点数据](https://support.mozilla.org/en-US/kb/clear-cookies-and-site-data-firefox)。
 
-社区清理清单仅提供对象线索，不能证明目标版本的数据归属或防封效果。源码核对与采用范围见 [清理资料核对](evidence-sources.md)。
+社区清理清单仅提供对象线索，不能证明目标版本的数据归属或防封效果。源码核对与采用范围见 清理资料核对。

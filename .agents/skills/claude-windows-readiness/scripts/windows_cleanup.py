@@ -463,7 +463,7 @@ def move(c, source, target, expected, source_parent, target_parent, limits):
 
 
 def known_folder(c, folder):
-    ids = {'profile': '5E6C858F-0E22-4760-9AFE-EA3317B67173', 'roaming': '3EB685DB-65F9-4CF6-A03A-E3EF65729F3D'}
+    ids = {'local': 'F1B32785-6FBA-4FCF-9D55-7B8E7F157091', 'profile': '5E6C858F-0E22-4760-9AFE-EA3317B67173', 'roaming': '3EB685DB-65F9-4CF6-A03A-E3EF65729F3D'}
     shell = ct.WinDLL('shell32')
     ole = ct.WinDLL('ole32')
     ole.CoInitializeEx.argtypes = [ct.c_void_p, w.DWORD]
