@@ -6,6 +6,7 @@ Stopped-writer attestation and repeated process observations are accident barrie
 not mandatory OS exclusion (in particular, Node-hosted CLI processes can be missed).
 """
 from contextlib import ExitStack, closing, contextmanager, nullcontext
+import codecs
 import datetime as dt
 import hashlib
 import os
@@ -344,8 +345,11 @@ def _is_claude_memory_markdown(path):
     try:
         fd = os.open(str(path), os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0))
         with os.fdopen(fd, 'rb') as stream:
-            head = stream.read(2048)
-        lines = head.decode('utf-8-sig').splitlines()
+            head = stream.read(8192)
+        # Incremental decode handles multi-byte UTF-8 characters split at the read boundary
+        # while still rejecting genuinely invalid UTF-8 / binary files.
+        decoder = codecs.getincrementaldecoder('utf-8-sig')()
+        lines = decoder.decode(head, final=False).splitlines()
     except (OSError, UnicodeError):
         return False
     if not lines or lines[0].strip() != '---':

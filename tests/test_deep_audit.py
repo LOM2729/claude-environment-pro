@@ -121,6 +121,14 @@ class DeepAuditTests(unittest.TestCase):
             self.assertFalse(sc._is_claude_memory_markdown(plain))
             self.assertTrue(sc._is_claude_memory_markdown(zh_mem))
             self.assertTrue(sc._is_claude_memory_markdown(idx))
+            # UTF-8 multi-byte boundary regression tests (672, 673, 674, 3000 Chinese chars)
+            for count in (672, 673, 674, 2730, 3000):
+                long_zh = tp / f'长记忆_{count}.md'
+                long_zh.write_text('---\nname: 长记忆\ntype: user\n---\n' + ('中' * count) + '\n', encoding='utf-8')
+                self.assertTrue(sc._is_claude_memory_markdown(long_zh), f'Failed at {count} Chinese chars')
+            bad_bin = tp / 'fake.md'
+            bad_bin.write_bytes(b'---\nname: x\ntype: user\n---\n\xff\xfe\xfd')
+            self.assertFalse(sc._is_claude_memory_markdown(bad_bin))
 
 
 if __name__ == '__main__':
